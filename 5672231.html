@@ -7,7 +7,7 @@
 
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
@@ -45,9 +45,12 @@
       background: var(--bg-body);
       color: var(--text-main);
       margin: 0; padding: 0;
-      display: flex;
-      height: 100vh;
-      overflow: hidden;
+      /* Halaman digulir oleh dokumen itu sendiri (bukan kotak dalam setinggi 100vh).
+         100vh di HP lebih tinggi dari layar yang terlihat saat bilah alamat/navigasi tampil,
+         terutama landscape, sehingga bagian bawah (tombol kartu permintaan) terpotong dan tak
+         bisa dicapai. Gulir dokumen juga membuat tarik-untuk-muat-ulang di aplikasi Android
+         (yang membaca WebView.scrollY) tidak memuat ulang saat admin hanya ingin gulir ke atas. */
+      min-height: 100vh;
     }
 
     /* ── LOGIN ── */
@@ -83,7 +86,7 @@
       width: var(--sidebar-width); background: white;
       border-right: 1px solid var(--border);
       display: flex; flex-direction: column;
-      height: 100vh; position: fixed; left: 0; top: 0;
+      position: fixed; left: 0; top: 0; bottom: 0;
       z-index: 200; transition: transform 0.3s;
     }
     .brand {
@@ -119,8 +122,8 @@
     /* ── MAIN ── */
     .main-content {
       flex: 1; margin-left: var(--sidebar-width);
-      padding: 28px 30px; overflow-y: auto;
-      height: 100vh; display: none;
+      padding: 28px 30px calc(40px + env(safe-area-inset-bottom));
+      min-height: 100vh; display: none;
     }
     .section { display: none; }
     .section.active { display: block; animation: fadeIn 0.25s ease; }
@@ -140,11 +143,27 @@
     }
     .sidebar-overlay.show { display: block; }
 
-    @media (max-width: 768px) {
+    /* HP (tegak) dan HP landscape (lebar >768px tapi pendek): sidebar jadi laci. */
+    @media (max-width: 768px), (max-height: 560px) and (orientation: landscape) and (pointer: coarse) {
       .sidebar { transform: translateX(-100%); }
       .sidebar.open { transform: translateX(0); box-shadow: 6px 0 28px rgba(0,0,0,0.18); }
-      .main-content { margin-left: 0; padding: 74px 16px 24px; }
-      #mobile-toggle { display: flex; }
+      .main-content {
+        margin-left: 0;
+        padding: 74px max(16px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      }
+      #mobile-toggle { display: flex; left: max(14px, env(safe-area-inset-left)); }
+      #bulk-bar { top: 66px !important; }
+    }
+    @media (max-height: 560px) and (orientation: landscape) and (pointer: coarse) {
+      .main-content { padding-top: 66px; }
+      /* Laci menu ringkas supaya semua menu + Logout muat di layar pendek */
+      .brand { padding: 12px 20px; }
+      .nav-menu { padding: 8px 12px; }
+      .nav-item { padding: 7px 12px; margin-bottom: 2px; }
+      .sidebar-footer { padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); }
+      /* Selektor sengaja lebih spesifik: aturan dasar modal ditulis lebih bawah. */
+      body #edit-modal-overlay, body #ai-check-modal-overlay { padding: 8px; }
+      #edit-modal-overlay #edit-modal, #ai-check-modal-overlay #ai-check-modal { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
     }
 
     /* ── STATS ── */
@@ -419,6 +438,7 @@
       margin: auto;
       display: flex; flex-direction: column;
       max-height: calc(100vh - 40px);
+      max-height: calc(100dvh - 40px);
       animation: slideUp 0.22s ease;
     }
     @keyframes slideUp { from { opacity:0; transform:translateY(24px); } to { opacity:1; transform:translateY(0); } }
@@ -547,6 +567,7 @@
       background: white; border-radius: 16px; width: 100%; max-width: 460px;
       box-shadow: 0 20px 60px rgba(0,0,0,0.3); margin: auto;
       display: flex; flex-direction: column; max-height: calc(100vh - 40px);
+      max-height: calc(100dvh - 40px);
       animation: slideUp 0.22s ease;
     }
     .ai-flag-item { padding: 8px 2px; border-bottom: 1px solid var(--border); font-size: 0.84rem; color: var(--text-main); }
@@ -1040,7 +1061,14 @@ async function handleLogin() {
   try {
     await auth.signInWithEmailAndPassword(e, p);
   } catch (err) {
-    Swal.fire('Login Gagal', err.message, 'error');
+    const kode = (err && err.code) || '';
+    const pesan = /wrong-password|user-not-found|invalid-credential|invalid-login|invalid-email/.test(kode)
+      ? 'Email atau password salah.'
+      : /too-many-requests/.test(kode) ? 'Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.'
+      : /network-request-failed/.test(kode) ? 'Tidak ada koneksi internet. Periksa jaringan lalu coba lagi.'
+      : /user-disabled/.test(kode) ? 'Akun ini dinonaktifkan.'
+      : 'Login gagal (' + (kode || (err && err.message) || 'tidak diketahui') + ').';
+    Swal.fire('Login Gagal', pesan, 'error');
     btn.textContent = 'Masuk Dashboard'; btn.disabled = false;
   }
 }
@@ -1088,7 +1116,7 @@ function listenMasterData() {
       globalMenuPrices[doc.id] = d.price || 0;
       el.innerHTML += `<div class="master-item">
         <span>${escapeHtml(doc.id)} — <b style="color:var(--success)">Rp ${fmtIDR(d.price)}</b></span>
-        <i class="fas fa-trash" style="color:var(--danger);cursor:pointer" onclick="deleteDoc('menus','${doc.id}')"></i>
+        <i class="fas fa-trash" style="color:var(--danger);cursor:pointer" data-id="${escapeHtml(doc.id)}" onclick="deleteDoc('menus', this.dataset.id)"></i>
       </div>`;
     });
     if (!snap.size) el.innerHTML = '<div style="color:#bbb;padding:12px 4px;font-size:0.85rem;">Belum ada menu</div>';
@@ -1103,7 +1131,7 @@ function listenMasterData() {
       kapasitasLokasi[d.name] = parseInt(d.capacity, 10) || 0;
       el.innerHTML += `<div class="master-item">
         <span>${escapeHtml(d.name)} <span style="color:#aaa;">(${escapeHtml(d.capacity)} pax)</span></span>
-        <i class="fas fa-trash" style="color:var(--danger);cursor:pointer" onclick="deleteDoc('locations','${doc.id}')"></i>
+        <i class="fas fa-trash" style="color:var(--danger);cursor:pointer" data-id="${escapeHtml(doc.id)}" onclick="deleteDoc('locations', this.dataset.id)"></i>
       </div>`;
     });
     if (!snap.size) el.innerHTML = '<div style="color:#bbb;padding:12px 4px;font-size:0.85rem;">Belum ada lokasi</div>';
@@ -1871,6 +1899,7 @@ function switchTab(tabId, el) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (el) el.classList.add('active');
   closeSidebar();
+  window.scrollTo(0, 0);
 
   // render chart lazy (first open)
   if (tabId === 'analysis') { setTimeout(updateChart, 50); renderLaporanOps(); }
@@ -1983,7 +2012,7 @@ function renderReminders() {
       const jenis = g.key === 'terimaKasih' ? 'thanks' : g.key;
       return `<div class="rem-row"><div class="rem-info"><b>${escapeHtml(r.nama || '–')}</b><span>${escapeHtml(r.date)} ${escapeHtml(r.jam || '')} · ${escapeHtml(r.tempat || '')} · ${escapeHtml(r.jumlah || '')} orang</span></div>
         <span class="rem-pay ${bayar.kode}">${escapeHtml(bayar.label)}</span>
-        <button class="rem-btn" onclick="sendReminder('${escapeHtml(r.id)}','${jenis}')"><i class="fab fa-whatsapp"></i> Kirim</button></div>`;
+        <button class="rem-btn" data-id="${escapeHtml(r.id)}" onclick="sendReminder(this.dataset.id,'${jenis}')"><i class="fab fa-whatsapp"></i> Kirim</button></div>`;
     }).join('') : '<div class="rem-empty">Tidak ada.</div>';
     return `<div class="rem-group"><h3><i class="fas ${g.icon}"></i> ${g.title} <small>${items.length ? '(' + items.length + ') ' : ''}${g.hint}</small></h3>${rows}</div>`;
   }).join('');
@@ -2454,6 +2483,8 @@ function handleOverlayClick(e) {
 // ESC key to close
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeEditModal();
+  // Enter di kolom login = tekan "Masuk Dashboard"
+  if (e.key === 'Enter' && e.target && (e.target.id === 'login-email' || e.target.id === 'login-pass')) handleLogin();
 });
 
 // =========================================
