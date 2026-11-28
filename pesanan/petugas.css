@@ -1,0 +1,113 @@
+/* Dasbor Petugas — memakai token & komponen dasar dari app.css */
+.ptg { background: var(--bg); }
+a { color: inherit; }
+.spin.s { width: 16px; height: 16px; border-width: 2.5px; display: inline-block; vertical-align: -3px; margin-right: 6px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 50px; padding: 0 18px; border-radius: 15px; font-weight: 800; font-size: 16px; white-space: nowrap; transition: transform .1s, filter .15s; }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn.pri { background: linear-gradient(135deg, #FF8A3D, #E5562A); color: #fff; box-shadow: 0 8px 18px -10px rgba(229,86,42,.8); }
+.btn.go { background: var(--ok); color: #fff; min-width: 108px; font-size: 17px; }
+.btn.take { background: var(--ungu); color: #fff; min-width: 108px; }
+:root:not(.terang) .btn.take { background: #4B3A8A; }
+.btn.gh { background: var(--card); border: 1.5px solid var(--line); }
+.btn.dan { background: #E03E45; color: #fff; }
+.btn.sm { height: 42px; font-size: 14.5px; padding: 0 12px; }
+.btn.wide { width: 100%; }
+
+/* ---------- Layar PIN ---------- */
+.pinwrap { position: relative; min-height: 100dvh; display: grid; place-items: center; padding: 20px; overflow: hidden; }
+.pinwrap > .art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pincard { position: relative; width: min(380px, 100%); background: #fff; color: #1B1530; border-radius: 28px; padding: 24px 22px 18px; text-align: center; box-shadow: 0 30px 60px -20px rgba(20,8,40,.6); }
+.pincard.shake { animation: shake .4s; } @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+.brand.dark { background: #F1ECF8; border-color: #E3DAF0; color: #3B2A6B; }
+.pincard h1 { font-family: var(--fd); font-size: 28px; margin: 14px 0 4px; letter-spacing: -.02em; }
+.pincard p { margin: 0 0 16px; color: #514A66; font-weight: 600; font-size: 14.5px; }
+.dots { display: flex; justify-content: center; gap: 12px; height: 18px; }
+.dots i { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid #C9BFDB; transition: background .15s, transform .15s; }
+.dots i.on { background: #3B2A6B; border-color: #3B2A6B; transform: scale(1.1); }
+.perr { min-height: 22px; margin: 8px 0 4px; color: #C62F36; font-weight: 700; font-size: 14px; }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 12px; }
+.keys button { height: 58px; border-radius: 16px; background: #F1ECF8; color: #1B1530; font: 800 24px var(--fd); }
+.keys button:active { background: #E3DAF0; transform: scale(.97); }
+.keys .kf { font: 700 15px var(--fb); color: #514A66; }
+.pincard .back { display: inline-block; margin-top: 12px; font-size: 13.5px; font-weight: 700; color: #6B6385; text-decoration: none; }
+
+/* ---------- Kepala ---------- */
+.pbar { position: relative; color: #fff; overflow: hidden; }
+.pbar > .art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pbar::after { content: ""; position: absolute; inset: 0; background: rgba(27,16,58,.35); }
+.pbar-in { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; max-width: 1400px; margin: 0 auto; padding: max(12px, env(safe-area-inset-top)) 18px 12px; }
+.pill-l { font-size: 13px; font-weight: 800; text-decoration: none; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.3); padding: 7px 12px; border-radius: 999px; white-space: nowrap; }
+.pwrap { max-width: 1400px; margin: 0 auto; padding: 16px 18px 40px; }
+
+/* ---------- Form pesanan baru ---------- */
+.add { background: var(--card); border: 1.5px solid var(--line); border-radius: 22px; padding: 16px; box-shadow: var(--sh); margin-bottom: 16px; }
+.add h2 { margin: 0 0 10px; font-family: var(--fd); font-size: 20px; }
+.add-row { display: grid; gap: 10px; }
+@media (min-width: 760px) { .add-row { grid-template-columns: 1fr 1.4fr; } }
+.f { display: grid; gap: 5px; }
+.f span { font-size: 13px; font-weight: 800; color: var(--ink2); } .f em { font-style: normal; font-weight: 600; color: var(--ink3); }
+.f input { height: 52px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); padding: 0 14px; font: 700 17px var(--fb); outline: none; width: 100%; }
+.f input:focus { border-color: var(--senja); box-shadow: 0 0 0 3px color-mix(in srgb, var(--senja) 22%, transparent); }
+.nm input { font-size: 19px; }
+.add-act { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-top: 12px; flex-wrap: wrap; }
+.add-act .btn.pri { flex: 1; min-width: 200px; max-width: 360px; margin-left: auto; }
+.tg { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; color: var(--ink2); padding: 6px 4px; }
+.tg i { width: 46px; height: 28px; border-radius: 99px; background: var(--line); position: relative; transition: background .2s; }
+.tg i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+.tg.on { color: var(--ok-d); } .tg.on i { background: var(--ok); } .tg.on i::after { transform: translateX(18px); }
+
+/* ---------- Kolom status ---------- */
+.ptabs { display: none; }
+.pcols { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+.pcol h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-family: var(--fd); font-size: 19px; }
+.pcol h3 b { margin-left: auto; min-width: 34px; height: 30px; padding: 0 9px; border-radius: 99px; display: grid; place-items: center; font-size: 16px; background: var(--bg2); }
+.c-dibuat h3 b { background: var(--wip-l); color: var(--wip); } .c-siap h3 b { background: var(--ok-l); color: var(--ok-d); }
+.plist { display: grid; gap: 9px; }
+.prow { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1.5px solid var(--line); border-radius: 18px; padding: 12px 12px 12px 14px; box-shadow: var(--sh); animation: rise .3s ease both; }
+.prow.dibuat { border-left: 5px solid var(--wip); } .prow.siap { border-left: 5px solid var(--ok); background: linear-gradient(100deg, color-mix(in srgb, var(--ok-l) 70%, var(--card)), var(--card) 60%); }
+.prow.diambil { opacity: .72; box-shadow: none; }
+.prow.busy { opacity: .6; }
+.pt { flex: 1; min-width: 0; }
+.pt h4 { margin: 0; font-family: var(--fd); font-size: 19px; line-height: 1.15; overflow-wrap: anywhere; }
+.pt p { margin: 2px 0 0; font-size: 14px; font-weight: 600; color: var(--ink2); }
+.pt small { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 700; color: var(--ink3); }
+.pt small .late { color: #E03E45; }
+.pa { display: flex; align-items: center; gap: 6px; flex: none; }
+.ib.dk { background: var(--bg2); border: 1.5px solid var(--line); color: var(--ink2); width: 42px; height: 42px; font-size: 20px; font-weight: 800; }
+.pempty { padding: 22px 14px; text-align: center; border: 2px dashed var(--line); border-radius: 18px; color: var(--ink3); font-weight: 700; font-size: 14.5px; }
+@media (max-width: 980px) {
+  .ptabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--card); border: 1.5px solid var(--line); border-radius: 18px; padding: 5px; margin-bottom: 12px; position: sticky; top: 8px; z-index: 5; box-shadow: var(--sh); }
+  .ptab { height: 48px; border-radius: 13px; font-weight: 800; font-size: 14px; color: var(--ink2); display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .ptab b { min-width: 24px; height: 22px; border-radius: 99px; background: var(--bg2); display: grid; place-items: center; font-size: 13px; padding: 0 6px; }
+  .ptab.on.t-dibuat { background: var(--wip-l); color: var(--wip); } .ptab.on.t-siap { background: var(--ok-l); color: var(--ok-d); } .ptab.on.t-diambil { background: var(--bg2); color: var(--ink); }
+  .pcols { grid-template-columns: 1fr; } .pcol { display: none; } .pcol.on { display: block; } .pcol h3 { display: none; }
+}
+@media (max-width: 560px) {
+  .brand small, .pill-l { display: none; }
+  .ptab { font-size: 12.5px; flex-direction: column; gap: 1px; height: 54px; }
+  .prow { flex-wrap: wrap; } .pa { width: 100%; justify-content: flex-end; } .pa .btn { flex: 1; }
+}
+
+/* ---------- Lembar (pilihan / ubah / pengaturan) ---------- */
+#sheet { position: fixed; inset: 0; z-index: 40; background: rgba(18,14,31,.55); backdrop-filter: blur(3px); display: grid; align-items: end; justify-items: center; padding: 12px; animation: fade .2s; }
+#sheet[hidden] { display: none; }
+@media (min-width: 640px) { #sheet { align-items: center; } }
+.sh { width: min(460px, 100%); background: var(--card); color: var(--ink); border-radius: 24px; padding: 20px; animation: rise .25s ease; max-height: 92dvh; overflow: auto; }
+.sh h3 { margin: 0 0 4px; font-family: var(--fd); font-size: 22px; }
+.sh .sub { margin: 0 0 14px; color: var(--ink2); font-weight: 600; font-size: 14.5px; line-height: 1.45; }
+.sh form { display: grid; gap: 10px; }
+.mlist { display: grid; gap: 8px; margin: 10px 0 12px; }
+.mlist button { height: 52px; border-radius: 14px; background: var(--bg); border: 1.5px solid var(--line); font-weight: 800; font-size: 15.5px; text-align: left; padding: 0 16px; }
+.mlist button.dan { color: #E03E45; }
+.acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; } .acts .btn { flex: 1; }
+.links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 10px; }
+.links a { text-decoration: none; text-align: center; font-weight: 800; font-size: 14px; padding: 12px; border-radius: 14px; background: var(--bg); border: 1.5px solid var(--line); }
+.sh .perr { margin: 0; }
+
+/* ---------- Toast ---------- */
+#toasts { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; display: grid; gap: 8px; width: min(440px, calc(100% - 24px)); }
+.toast { display: flex; align-items: center; gap: 12px; background: #1B1530; color: #fff; padding: 13px 14px 13px 16px; border-radius: 16px; font-weight: 700; box-shadow: 0 14px 30px -12px rgba(0,0,0,.6); animation: rise .25s ease; }
+.toast.ok { background: #0E6B39; } .toast.bad { background: #B4282F; }
+.toast span { flex: 1; } .toast button { color: #FFE08A; font-weight: 800; padding: 4px 6px; }
+.toast.out { opacity: 0; transform: translateY(8px); transition: .25s; }
