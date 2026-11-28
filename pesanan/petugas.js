@@ -5,7 +5,7 @@ import { sawahArt } from "./art.js";
 
 const FN = "https://us-central1-ai-app-builder-7bf8e.cloudfunctions.net/";
 const COL = "sawahSenjaSiap", KEY = "ssp-pin-petugas";
-const S = { pin: "", list: [], loaded: false, synced: false, online: navigator.onLine, tab: "dibuat", busy: new Set(), pinIn: "", pinErr: "", masuk: false, form: { nama: "", item: "", siap: false }, adding: false };
+const S = { pin: "", list: [], loaded: false, synced: false, online: navigator.onLine, tab: "dibuat", busy: new Set(), pinIn: "", pinErr: "", masuk: false, form: { nama: "", item: "", siap: false }, adding: false, manual: false };
 try { S.pin = localStorage.getItem(KEY) || ""; } catch (e) { /* tanpa penyimpanan */ }
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -60,15 +60,15 @@ function render() {
     <a class="pill-l" href="./" target="_blank" rel="noopener">Papan pengunjung ↗</a>
     <button class="ib" data-act="atur" aria-label="Pengaturan" title="Pengaturan">⚙️</button></div></header>
   <main class="pwrap">
-    <form class="add" id="add" autocomplete="off">
-      <h2>Pesanan baru</h2>
+    ${S.manual ? `<form class="add" id="add" autocomplete="off">
+      <div class="add-h"><h2>Tambah pesanan manual</h2><button type="button" class="ib dk" data-act="manual" aria-label="Tutup">✕</button></div>
       <div class="add-row">
         <label class="f nm"><span>Nama pemesan</span><input data-fid="nama" name="nama" maxlength="30" required placeholder="mis. Budi / Meja 7" value="${esc(S.form.nama)}" enterkeyhint="done"></label>
-        <label class="f it"><span>Menu / catatan <em>(opsional)</em></span><input data-fid="item" name="item" maxlength="120" placeholder="mis. 2 Sate Taichan, 1 Es Teh" value="${esc(S.form.item)}" enterkeyhint="done"></label>
+        <label class="f it"><span>Menu / catatan <em>(opsional)</em></span><input data-fid="item" name="item" maxlength="200" placeholder="mis. 2 Sate Taichan, 1 Es Teh" value="${esc(S.form.item)}" enterkeyhint="done"></label>
       </div>
       <div class="add-act"><button type="button" class="tg ${S.form.siap ? "on" : ""}" data-act="tsiap" aria-pressed="${S.form.siap}"><i></i>Langsung siap</button>
         <button type="submit" class="btn pri" ${S.adding ? "disabled" : ""}>${S.adding ? `<span class="spin s"></span>Menyimpan…` : `＋ Tambah ke ${S.form.siap ? "Siap" : "Dimasak"}`}</button></div>
-    </form>
+    </form>` : `<div class="addbar"><span class="ab-i">🧾</span><p>Pesanan dari <b>kasir</b> otomatis muncul di <b>Dimasak</b>. Saat makanan diterima dari checker, cocokkan nama lalu tekan <b>✓ Siap</b>.</p><button class="btn gh sm" data-act="manual">＋ Tambah manual</button></div>`}
     <nav class="ptabs">${T.map(([k, t, ic]) => `<button class="ptab t-${k} ${S.tab === k ? "on" : ""}" data-tab="${k}">${ic} ${t.split(" ")[k === "diambil" ? 1 : 0].replace(/^d/, "D")} <b class="num">${by[k].length}</b></button>`).join("")}</nav>
     <div class="pcols">${T.map(([k, t, ic]) => `<section class="pcol c-${k} ${S.tab === k ? "on" : ""}"><h3>${ic} ${t} <b class="num">${by[k].length}</b></h3>
       ${by[k].length ? `<div class="plist">${(k === "diambil" ? by[k].slice(0, 30) : by[k]).map((r, i) => row(r, i + 1)).join("")}</div>` : `<div class="pempty">${k === "dibuat" ? "Belum ada pesanan yang dimasak." : k === "siap" ? "Belum ada pesanan siap." : "Belum ada yang diambil hari ini."}</div>`}</section>`).join("")}</div>
@@ -119,7 +119,7 @@ function openSheetConfirm(r) {
   m.onclick = async (e) => { const t = e.target.closest("button"); if (e.target === m || (t && t.hasAttribute("data-close"))) return closeSheet(); if (t && t.hasAttribute("data-ok")) { closeSheet(); busy(r.id, true); await aksi({ aksi: "hapus", id: r.id }, `Pesanan ${r.nama} dihapus`); busy(r.id, false); } };
 }
 function edit(r) {
-  const m = $("#sheet"); openSheet(`<h3>Ubah pesanan</h3><form id="fe"><label class="f"><span>Nama pemesan</span><input name="nama" maxlength="30" required value="${esc(r.nama)}"></label><label class="f"><span>Menu / catatan</span><input name="item" maxlength="120" value="${esc(r.item || "")}"></label><div class="acts"><button type="button" class="btn gh" data-close>Batal</button><button class="btn pri">Simpan</button></div></form>`);
+  const m = $("#sheet"); openSheet(`<h3>Ubah pesanan</h3><form id="fe"><label class="f"><span>Nama pemesan</span><input name="nama" maxlength="30" required value="${esc(r.nama)}"></label><label class="f"><span>Menu / catatan</span><input name="item" maxlength="200" value="${esc(r.item || "")}"></label><div class="acts"><button type="button" class="btn gh" data-close>Batal</button><button class="btn pri">Simpan</button></div></form>`);
   m.onclick = (e) => { const t = e.target.closest("button"); if (e.target === m || (t && t.hasAttribute("data-close"))) closeSheet(); };
   m.onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target), nama = String(f.get("nama")).trim(); if (!nama) return; closeSheet(); busy(r.id, true); await aksi({ aksi: "ubah", id: r.id, nama, item: String(f.get("item") || "") }, "Pesanan diperbarui"); busy(r.id, false); };
 }
@@ -162,6 +162,7 @@ app.addEventListener("click", (e) => {
   if (d.k) { if (S.masuk) return; if (d.k === "C") S.pinIn = ""; else if (d.k === "B") S.pinIn = S.pinIn.slice(0, -1); else if (S.pinIn.length < 6) S.pinIn += d.k; S.pinErr = ""; if (navigator.vibrate) navigator.vibrate(6); vPin(); }
   else if (d.act === "masuk") masuk();
   else if (d.act === "tsiap") { S.form.siap = !S.form.siap; render(); }
+  else if (d.act === "manual") { S.manual = !S.manual; render(); if (S.manual) { const n = $('[data-fid="nama"]'); if (n) n.focus(); } }
   else if (d.act === "atur") atur();
   else if (d.tab) { S.tab = d.tab; render(); }
   else if (d.st) { const r = S.list.find((x) => x.id === d.id); if (r) setStatus(r, d.st); }
