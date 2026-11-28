@@ -89,7 +89,7 @@ function card(r, hit, isNew, no) {
   return `<article class="card ${s ? "s" : "b"} ${hit ? "hit" : ""} ${isNew ? "new" : ""}" data-id="${esc(r.id)}">
     <span class="av" style="--h:${h}">${esc(inisial(r.nama))}</span>
     <div class="ct"><h3>${esc(r.nama)}</h3>${r.item ? `<p>${esc(r.item)}</p>` : ""}</div>
-    <div class="st">${s ? `<span class="tag ok">✓ Siap</span><small>${lalu(r.siap)}</small>` : `<span class="tag wip"><span class="steam" aria-hidden="true"><i></i><i></i><i></i></span>Dimasak</span><small>${no ? `antrian ${no} · ` : ""}${mnt(r.dibuat)} mnt</small>`}</div>
+    <div class="st">${s ? `<span class="tag ok">✓ Siap</span><small>${lalu(r.siap)}</small>` : `<span class="tag wip"><span class="steam" aria-hidden="true"><i></i><i></i><i></i></span>Dimasak</span><small>${no ? `antrian ${no} · ` : ""}${mnt(r.dibuat) < 1 ? "baru masuk" : mnt(r.dibuat) + " mnt"}</small>`}</div>
     ${hit ? `<span class="you">Kamu</span>` : ""}
   </article>`;
 }
@@ -101,7 +101,7 @@ function mine(q, siap, dibuat) {
   if (q.length < 2) return "";
   const hs = siap.filter((r) => norm(r.nama).includes(q)), hb = dibuat.filter((r) => norm(r.nama).includes(q));
   if (hs.length) return `<div class="me ok" role="status"><span class="mi">🎉</span><div><b>${esc(hs[0].nama)}, pesananmu SIAP!</b><span>Silakan ambil di konter Sawah Senja.${hs.length > 1 ? ` (${hs.length} nama cocok)` : ""}</span></div></div>`;
-  if (hb.length) { const pos = dibuat.indexOf(hb[0]) + 1; return `<div class="me wip" role="status"><span class="mi">👩‍🍳</span><div><b>${esc(hb[0].nama)}, pesananmu sedang dibuat</b><span>Antrian ke-${pos} · dipesan ${mnt(hb[0].dibuat)} menit lalu. Halaman ini akan memberi tahu saat siap.</span></div></div>`; }
+  if (hb.length) { const pos = dibuat.indexOf(hb[0]) + 1; return `<div class="me wip" role="status"><span class="mi">👩‍🍳</span><div><b>${esc(hb[0].nama)}, pesananmu sedang dibuat</b><span>Antrian ke-${pos} · dipesan ${lalu(hb[0].dibuat)}. Halaman ini akan memberi tahu saat siap.</span></div></div>`; }
   return `<div class="me no" role="status"><span class="mi">🤔</span><div><b>Nama “${esc(S.nama.trim())}” belum ada di daftar</b><span>Coba ejaan lain, atau tanyakan ke kasir nama yang dipakai untuk pesananmu.</span></div></div>`;
 }
 function celebrate(fresh, q) {
