@@ -3,26 +3,34 @@
 //   { nama, item?, status: "dibuat" | "siap" | "diambil", dibuat: Timestamp, siap?: Timestamp }
 // ?demo  = contoh data bergerak (tanpa Firestore) · ?layar = mode TV/layar besar (gelap, huruf besar)
 import { sawahArt } from "./art.js";
+import { norm, kandidat } from "./cocok.js";
 
 const Q = new URLSearchParams(location.search), DEMO = Q.has("demo"), LAYAR = Q.has("layar");
 const COL = "sawahSenjaSiap", HIDE_SIAP_MIN = 45;   // pesanan siap yang tak ditandai "diambil" disembunyikan setelah 45 menit
 if (LAYAR) document.documentElement.classList.add("layar");
 
-const S = { list: [], loaded: false, online: navigator.onLine, synced: DEMO, nama: "", sound: false, seen: new Map(), err: "" };
-try { S.nama = localStorage.getItem("ssp-nama") || ""; S.sound = localStorage.getItem("ssp-sound") === "1"; } catch (e) { /* tanpa penyimpanan */ }
+// pilih: id pesanan yang DIPILIH pelanggan sendiri (dicocokkan lewat menu). Hanya pesanan inilah yang memicu
+// pemberitahuan "pesananmu siap", sehingga nama kembar / mirip tidak salah memberi tahu. Berlaku untuk hari ini saja.
+const S = { list: [], all: new Map(), loaded: false, online: navigator.onLine, synced: DEMO, nama: "", pilih: [], semua: false, tambah: false, sound: false, seen: new Map(), err: "" };
+const hariIni = () => new Date().toDateString();
+try {
+  S.nama = localStorage.getItem("ssp-nama") || ""; S.sound = localStorage.getItem("ssp-sound") === "1";
+  const pp = JSON.parse(localStorage.getItem("ssp-pilih") || "null"); if (pp && pp.d === hariIni() && Array.isArray(pp.ids)) S.pilih = pp.ids.slice(0, 5);
+} catch (e) { /* tanpa penyimpanan */ }
+const simpanPilih = () => { try { localStorage.setItem("ssp-pilih", JSON.stringify({ d: hariIni(), ids: S.pilih })); } catch (e) { /* abaikan */ } };
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 const toD = (t) => (t && t.toDate ? t.toDate() : t instanceof Date ? t : t ? new Date(t) : null);
 const mnt = (d) => (d ? Math.max(0, Math.floor((Date.now() - d) / 60000)) : 0);
 const lalu = (d) => { const m = mnt(d); return m < 1 ? "baru saja" : m < 60 ? `${m} mnt lalu` : `${Math.floor(m / 60)} jam lalu`; };
 const jam = () => new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+const jamDari = (d) => (d ? d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "");
 const inisial = (n) => norm(n).split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
 const HUE = (n) => { let h = 0; for (const c of norm(n)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
 // ---------- data ----------
 function setList(rows) {
-  const now = Date.now();
+  const now = Date.now(); S.all = new Map(rows.map((r) => [r.id, { ...r, dibuat: toD(r.dibuat), siap: toD(r.siap) }]));
   S.list = rows.map((r) => ({ ...r, dibuat: toD(r.dibuat), siap: toD(r.siap) }))
     .filter((r) => r.nama && (r.status === "dibuat" || (r.status === "siap" && (!r.siap || now - r.siap < HIDE_SIAP_MIN * 60000))));
   const fresh = [];
@@ -60,29 +68,30 @@ function render(fresh = []) {
   const a = document.activeElement, keep = a && a.id === "cari", pos = keep ? a.selectionStart : 0;
   const siap = S.list.filter((r) => r.status === "siap").sort((x, y) => (y.siap || 0) - (x.siap || 0));
   const dibuat = S.list.filter((r) => r.status === "dibuat").sort((x, y) => (x.dibuat || 0) - (y.dibuat || 0));
-  const q = norm(S.nama), match = (r) => q.length >= 2 && norm(r.nama).includes(q);
+  const cands = kandidat(S.nama, [...siap, ...dibuat]), mineId = (r) => S.pilih.includes(r.id);
+  const tutup = !LAYAR && !S.pilih.length && !S.semua;   // di HP: daftar lengkap dilipat sampai pelanggan memilih pesanannya
   app.innerHTML = `
   <header class="hero">${sawahArt("", LAYAR ? "xMidYMid" : "xMidYMax")}<div class="hero-in">
     <div class="bar"><span class="brand"><i>🌾</i>SAWAH SENJA <small>· Dolan Sawah</small></span><span class="sp"></span>${live1()}<span class="clock num" id="clock">${jam()}</span>
       <button class="ib ${S.sound ? "on" : ""}" data-act="sound" aria-label="${S.sound ? "Matikan" : "Nyalakan"} bunyi saat pesanan siap" title="Bunyi saat pesanan siap">${S.sound ? "🔔" : "🔕"}</button>
       <button class="ib" data-act="full" aria-label="Layar penuh" title="Layar penuh">⛶</button></div>
     <h1>Pesananmu sudah siap?</h1>
-    <p class="lead">Ketik namamu, atau cari di daftar di bawah. Saat namamu muncul di <b>Siap Diambil</b>, silakan ambil di konter.</p>
-    <div class="find"><span class="fi" aria-hidden="true">🔎</span><input id="cari" type="search" inputmode="text" autocomplete="off" maxlength="30" placeholder="Ketik namamu, mis. Budi" value="${esc(S.nama)}" aria-label="Nama pemesan">${S.nama ? `<button class="x" data-act="clear" aria-label="Hapus nama">✕</button>` : ""}</div>
-    ${mine(q, siap, dibuat)}
+    <p class="lead">${LAYAR ? `Saat namamu muncul di <b>Siap Diambil</b>, silakan ambil di konter.` : `Ketik nama yang kamu sebutkan ke kasir, lalu pilih pesananmu dari <b>menu yang kamu pesan</b>. Kami beri tahu saat siap.`}</p>
+    <div class="find"><span class="fi" aria-hidden="true">🔎</span><input id="cari" type="search" inputmode="text" autocomplete="off" maxlength="30" placeholder="Ketik namamu di sini" value="${esc(S.nama)}" aria-label="Nama pemesan">${S.nama ? `<button class="x" data-act="clear" aria-label="Hapus nama">✕</button>` : ""}</div>
+    ${panel(cands, dibuat)}
   </div></header>
   <main class="wrap">
     ${S.err ? `<div class="err">${esc(S.err)}</div>` : ""}
-    <div class="cols">
+    ${tutup ? `<div class="lipat"><p>Daftar lengkap berisi <b>${siap.length + dibuat.length} pesanan</b> hari ini. Ketik namamu di atas agar pesananmu ditandai dan kamu diberi tahu saat siap.</p><button class="btn-l" data-act="semua">Lihat semua pesanan</button></div>` : `<div class="cols">
       <section class="col siap"><h2><span class="dot"></span>Siap Diambil <b class="num">${siap.length}</b></h2>
-        ${siap.length ? `<div class="cards">${siap.map((r) => card(r, match(r), fresh.some((f) => f.id === r.id))).join("")}</div>` : empty("siap", dibuat.length)}</section>
+        ${siap.length ? `<div class="cards">${siap.map((r) => card(r, mineId(r), fresh.some((f) => f.id === r.id))).join("")}</div>` : empty("siap", dibuat.length)}</section>
       <section class="col buat"><h2><span class="dot"></span>Sedang Dibuat <b class="num">${dibuat.length}</b></h2>
-        ${dibuat.length ? `<div class="cards">${dibuat.map((r, i) => card(r, match(r), false, i + 1)).join("")}</div>` : empty("buat")}</section>
-    </div>
+        ${dibuat.length ? `<div class="cards">${dibuat.map((r, i) => card(r, mineId(r), false, i + 1)).join("")}</div>` : empty("buat")}</section>
+    </div>`}
     <p class="foot">Daftar ini diperbarui langsung oleh dapur Sawah Senja. Nama yang sudah diambil akan hilang dari daftar.</p>
   </main>`;
   if (keep) { const n = $("#cari"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* abaikan */ } }
-  if (fresh.length) celebrate(fresh, q);
+  if (fresh.length) celebrate(fresh, cands);
 }
 function card(r, hit, isNew, no) {
   const s = r.status === "siap", h = HUE(r.nama);
@@ -97,21 +106,50 @@ function empty(k, nBuat) {
   return k === "siap" ? `<div class="empty"><div class="eic">🍢</div><b>Belum ada pesanan yang siap</b><span>${nBuat ? "Dapur sedang memasak. Namamu akan pindah ke sini saat siap." : "Pesanan yang sudah selesai dibuat akan muncul di sini."}</span></div>`
     : `<div class="empty"><div class="eic">🔥</div><b>Tidak ada antrian masak</b><span>Semua pesanan sudah selesai dibuat.</span></div>`;
 }
-function mine(q, siap, dibuat) {
-  if (q.length < 2) return "";
-  const hs = siap.filter((r) => norm(r.nama).includes(q)), hb = dibuat.filter((r) => norm(r.nama).includes(q));
-  if (hs.length) return `<div class="me ok" role="status"><span class="mi">🎉</span><div><b>${esc(hs[0].nama)}, pesananmu SIAP!</b><span>Silakan ambil di konter Sawah Senja.${hs.length > 1 ? ` (${hs.length} nama cocok)` : ""}</span></div></div>`;
-  if (hb.length) { const pos = dibuat.indexOf(hb[0]) + 1; return `<div class="me wip" role="status"><span class="mi">👩‍🍳</span><div><b>${esc(hb[0].nama)}, pesananmu sedang dibuat</b><span>Antrian ke-${pos} · dipesan ${lalu(hb[0].dibuat)}. Halaman ini akan memberi tahu saat siap.</span></div></div>`; }
-  return `<div class="me no" role="status"><span class="mi">🤔</span><div><b>Nama “${esc(S.nama.trim())}” belum ada di daftar</b><span>Coba ejaan lain, atau tanyakan ke kasir nama yang dipakai untuk pesananmu.</span></div></div>`;
+// Panel di bawah kotak nama: (1) pesanan yang sudah dipilih, (2) kandidat untuk dipilih lewat menu, (3) tidak ditemukan.
+function panel(cands, dibuat) {
+  const q = S.nama.trim(), antri = (r) => dibuat.indexOf(r) + 1;
+  if (S.pilih.length) {
+    const rows = S.pilih.map((id) => ({ id, r: S.list.find((x) => x.id === id) || S.all.get(id) }));
+    const lain = cands.filter((c) => c.t === 3 && !S.pilih.includes(c.r.id));
+    return `<div class="mine">${rows.map(({ id, r }) => {
+      const un = `<button class="un" data-unpick="${esc(id)}">Bukan pesananku</button>`;
+      if (!r) return `<div class="me no" role="status"><span class="mi">❓</span><div><b>Pesanan yang kamu pilih tidak ada lagi di daftar</b><span>Mungkin dibatalkan atau diubah kasir. Ketik ulang namamu atau tanyakan ke kasir.</span>${un}</div></div>`;
+      const menu = r.item ? `<span class="mm">${esc(r.item)}</span>` : "";
+      if (r.status === "diambil") return `<div class="me done" role="status"><span class="mi">🛍️</span><div><b>${esc(r.nama)}, pesananmu sudah diambil</b>${menu}<span>Selamat menikmati!</span>${un}</div></div>`;
+      if (r.status === "siap") return `<div class="me ok" role="status"><span class="mi">🎉</span><div><b>${esc(r.nama)}, pesananmu SIAP!</b>${menu}<span>Silakan ambil di konter Sawah Senja.</span>${un}</div></div>`;
+      const n = antri(r); return `<div class="me wip" role="status"><span class="mi">👩‍🍳</span><div><b>${esc(r.nama)}, pesananmu sedang dibuat</b>${menu}<span>${n ? `Antrian ke-${n} · ` : ""}dipesan ${jamDari(r.dibuat)}. Halaman ini akan memberi tahu saat siap.</span>${un}</div></div>`;
+    }).join("")}
+    ${lain.length ? (S.tambah ? pilihan(lain, "Pilih pesananmu yang lain", "Ini juga pesananku") : `<button class="more" data-act="tambah">Pesan lebih dari sekali? Pilih pesanan lain atas nama ini (${lain.length})</button>`) : ""}</div>`;
+  }
+  if (norm(q).replace(/ /g, "").length < 2) return `<div class="me hint"><span class="mi">👆</span><div><b>Ketik namamu dulu</b><span>Gunakan nama yang kamu sebutkan saat memesan di kasir. Satu kata saja cukup, misalnya nama panggilan.</span></div></div>`;
+  if (!cands.length) return `<div class="me no" role="status"><span class="mi">🤔</span><div><b>Belum ada pesanan atas nama “${esc(q)}”</b><span>Coba nama panggilan atau ejaan lain. Kalau baru saja memesan, tunggu sebentar. Masih tidak ada? Tanyakan ke kasir nama yang dipakai untuk pesananmu.</span></div></div>`;
+  return pilihan(cands, cands.length > 1 ? `Ada ${cands.length} pesanan dengan nama mirip. Mana pesananmu?` : "Benar ini pesananmu?", "Ini pesananku");
 }
-function celebrate(fresh, q) {
-  const own = q.length >= 2 ? fresh.find((r) => norm(r.nama).includes(q)) : null;
-  if (S.sound || own) chime(own ? 2 : 1);
-  if (!own) return;
-  if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
-  const p = $("#pop"); p.innerHTML = `<div class="popc"><div class="confetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i}"></i>`).join("")}</div><div class="big">🎉</div><h2>${esc(own.nama)}, pesananmu siap!</h2><p>Silakan ambil di konter Sawah Senja.</p><button data-close>Oke, saya ambil</button></div>`; p.hidden = false;
-  p.onclick = (e) => { if (e.target === p || e.target.closest("[data-close]")) { p.hidden = true; p.innerHTML = ""; } };
+function pilihan(cands, judul, tombol) {
+  const T = ["", "nama mirip", "nama mirip", ""];
+  return `<div class="pick" role="group" aria-label="${esc(judul)}"><b class="ph">${esc(judul)}</b><span class="ps">Cocokkan dengan <b>menu yang kamu pesan</b> dan jamnya.</span>
+    ${cands.slice(0, 6).map(({ r, t }) => `<div class="pc"><div class="pct"><span class="pn">${esc(r.nama)}${T[t] ? ` <em>${T[t]}</em>` : ""}</span><span class="pm">${r.item ? esc(r.item) : "<i>tanpa catatan menu</i>"}</span><small>dipesan ${jamDari(r.dibuat)} · ${r.status === "siap" ? "✓ siap" : "sedang dibuat"}</small></div><button data-pick="${esc(r.id)}">${tombol}</button></div>`).join("")}
+    ${cands.length > 6 ? `<span class="ps">Ada ${cands.length - 6} lagi. Ketik nama lebih lengkap agar daftar lebih pendek.</span>` : ""}
+    <span class="ps">Tidak ada menu yang cocok? Tanyakan ke kasir nama yang dipakai untuk pesananmu.</span></div>`;
 }
+function celebrate(fresh, cands) {
+  const own = fresh.find((r) => S.pilih.includes(r.id));
+  if (own) {
+    chime(2); if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
+    return showPop(`<div class="confetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i}"></i>`).join("")}</div><div class="big">🎉</div><h2>${esc(own.nama)}, pesananmu siap!</h2>${own.item ? `<p class="pm2">${esc(own.item)}</p>` : ""}<p>Silakan ambil di konter Sawah Senja.</p><button data-close>Oke, saya ambil</button>`);
+  }
+  // belum memilih, tapi ada pesanan bernama sama yang baru siap: tanyakan dulu (bisa jadi milik orang lain)
+  const maybe = !S.pilih.length ? fresh.find((r) => cands.some((c) => c.t === 3 && c.r.id === r.id)) : null;
+  if (maybe) { chime(1); return showPop(`<div class="big">🔔</div><h2 class="q">Pesanan atas nama ${esc(maybe.nama)} sudah siap</h2>${maybe.item ? `<p class="pm2">${esc(maybe.item)}</p>` : ""}<p>Apakah ini pesananmu? Cocokkan dengan menu yang kamu pesan.</p><div class="pb"><button class="alt" data-close>Bukan</button><button data-pick="${esc(maybe.id)}" data-close>Ya, ini pesananku</button></div>`); }
+  if (S.sound) chime(1);
+}
+function showPop(html) {
+  const p = $("#pop"); p.innerHTML = `<div class="popc">${html}</div>`; p.hidden = false;
+  p.onclick = (e) => { const pk = e.target.closest("[data-pick]"); if (pk) pick(pk.dataset.pick); if (e.target === p || e.target.closest("[data-close]")) { p.hidden = true; p.innerHTML = ""; } };
+}
+function pick(id) { if (!S.pilih.includes(id)) S.pilih.push(id); S.tambah = false; simpanPilih(); render(); }
+
 let AC = null;
 function chime(n) {
   try { AC = AC || new AudioContext(); if (AC.state === "suspended") AC.resume(); const t = AC.currentTime;
@@ -124,8 +162,12 @@ let it = null;
 app.addEventListener("input", (e) => { if (e.target.id !== "cari") return; S.nama = e.target.value; try { localStorage.setItem("ssp-nama", S.nama); } catch (er) { /* abaikan */ } clearTimeout(it); it = setTimeout(() => { render(); const h = $(".card.hit"); if (h && innerWidth < 900) h.scrollIntoView({ block: "center", behavior: "smooth" }); }, 250); });
 app.addEventListener("keydown", (e) => { if (e.target.id === "cari" && e.key === "Enter") e.target.blur(); });
 app.addEventListener("click", (e) => {
+  const pk = e.target.closest("[data-pick]"); if (pk) { pick(pk.dataset.pick); return; }
+  const up = e.target.closest("[data-unpick]"); if (up) { S.pilih = S.pilih.filter((x) => x !== up.dataset.unpick); simpanPilih(); render(); return; }
   const b = e.target.closest("[data-act]"); if (!b) return; const a = b.dataset.act;
-  if (a === "clear") { S.nama = ""; try { localStorage.removeItem("ssp-nama"); } catch (er) { /* abaikan */ } render(); $("#cari").focus(); }
+  if (a === "clear") { S.nama = ""; S.pilih = []; simpanPilih(); try { localStorage.removeItem("ssp-nama"); } catch (er) { /* abaikan */ } render(); $("#cari").focus(); }
+  else if (a === "semua") { S.semua = true; render(); }
+  else if (a === "tambah") { S.tambah = true; render(); }
   else if (a === "sound") { S.sound = !S.sound; try { localStorage.setItem("ssp-sound", S.sound ? "1" : "0"); } catch (er) { /* abaikan */ } if (S.sound) chime(1); render(); }
   else if (a === "full") { const el = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); wake(); }
 });
