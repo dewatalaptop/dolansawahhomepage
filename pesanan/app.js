@@ -6,7 +6,7 @@ import { sawahArt } from "./art.js";
 import { norm, kandidat } from "./cocok.js";
 
 const Q = new URLSearchParams(location.search), DEMO = Q.has("demo"), LAYAR = Q.has("layar");
-const COL = "sawahSenjaSiap", HIDE_SIAP_MIN = 45;   // pesanan siap yang tak ditandai "diambil" disembunyikan setelah 45 menit
+const COL = "sawahSenjaSiap";   // halaman ini HANYA MEMBACA. Status (siap / diambil) hanya diubah petugas lewat petugas.html
 if (LAYAR) document.documentElement.classList.add("layar");
 
 // pilih: id pesanan yang DIPILIH pelanggan sendiri (dicocokkan lewat menu). Hanya pesanan inilah yang memicu
@@ -30,9 +30,9 @@ const HUE = (n) => { let h = 0; for (const c of norm(n)) h = (h * 31 + c.charCod
 
 // ---------- data ----------
 function setList(rows) {
-  const now = Date.now(); S.all = new Map(rows.map((r) => [r.id, { ...r, dibuat: toD(r.dibuat), siap: toD(r.siap) }]));
+  S.all = new Map(rows.map((r) => [r.id, { ...r, dibuat: toD(r.dibuat), siap: toD(r.siap) }]));
   S.list = rows.map((r) => ({ ...r, dibuat: toD(r.dibuat), siap: toD(r.siap) }))
-    .filter((r) => r.nama && (r.status === "dibuat" || (r.status === "siap" && (!r.siap || now - r.siap < HIDE_SIAP_MIN * 60000))));
+    .filter((r) => r.nama && (r.status === "dibuat" || r.status === "siap"));   // nama hilang hanya saat petugas menandai "diambil"
   const fresh = [];
   for (const r of S.list) { const o = S.seen.get(r.id); if (S.loaded && r.status === "siap" && o && o !== "siap") fresh.push(r); S.seen.set(r.id, r.status); }
   S.loaded = true; render(fresh);
@@ -88,7 +88,7 @@ function render(fresh = []) {
       <section class="col buat"><h2><span class="dot"></span>Sedang Dibuat <b class="num">${dibuat.length}</b></h2>
         ${dibuat.length ? `<div class="cards">${dibuat.map((r, i) => card(r, mineId(r), false, i + 1)).join("")}</div>` : empty("buat")}</section>
     </div>`}
-    <p class="foot">Daftar ini diperbarui langsung oleh dapur Sawah Senja. Nama yang sudah diambil akan hilang dari daftar.</p>
+    <p class="foot">Halaman ini hanya untuk melihat status. Status diubah oleh petugas Sawah Senja: petugas menandai <b>Siap</b> saat makanan selesai, dan nama hilang dari daftar setelah petugas menyerahkan pesananmu.</p>
   </main>`;
   if (keep) { const n = $("#cari"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* abaikan */ } }
   if (fresh.length) celebrate(fresh, cands);
@@ -117,7 +117,7 @@ function panel(cands, dibuat) {
       if (!r) return `<div class="me no" role="status"><span class="mi">❓</span><div><b>Pesanan yang kamu pilih tidak ada lagi di daftar</b><span>Mungkin dibatalkan atau diubah kasir. Ketik ulang namamu atau tanyakan ke kasir.</span>${un}</div></div>`;
       const menu = r.item ? `<span class="mm">${esc(r.item)}</span>` : "";
       if (r.status === "diambil") return `<div class="me done" role="status"><span class="mi">🛍️</span><div><b>${esc(r.nama)}, pesananmu sudah diambil</b>${menu}<span>Selamat menikmati!</span>${un}</div></div>`;
-      if (r.status === "siap") return `<div class="me ok" role="status"><span class="mi">🎉</span><div><b>${esc(r.nama)}, pesananmu SIAP!</b>${menu}<span>Silakan ambil di konter Sawah Senja.</span>${un}</div></div>`;
+      if (r.status === "siap") return `<div class="me ok" role="status"><span class="mi">🎉</span><div><b>${esc(r.nama)}, pesananmu SIAP!</b>${menu}<span>Silakan ambil di konter Sawah Senja. Petugas akan menandai pesananmu setelah diserahkan.</span>${un}</div></div>`;
       const n = antri(r); return `<div class="me wip" role="status"><span class="mi">👩‍🍳</span><div><b>${esc(r.nama)}, pesananmu sedang dibuat</b>${menu}<span>${n ? `Antrian ke-${n} · ` : ""}dipesan ${jamDari(r.dibuat)}. Halaman ini akan memberi tahu saat siap.</span>${un}</div></div>`;
     }).join("")}
     ${lain.length ? (S.tambah ? pilihan(lain, "Pilih pesananmu yang lain", "Ini juga pesananku") : `<button class="more" data-act="tambah">Pesan lebih dari sekali? Pilih pesanan lain atas nama ini (${lain.length})</button>`) : ""}</div>`;
@@ -137,7 +137,7 @@ function celebrate(fresh, cands) {
   const own = fresh.find((r) => S.pilih.includes(r.id));
   if (own) {
     chime(2); if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
-    return showPop(`<div class="confetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i}"></i>`).join("")}</div><div class="big">🎉</div><h2>${esc(own.nama)}, pesananmu siap!</h2>${own.item ? `<p class="pm2">${esc(own.item)}</p>` : ""}<p>Silakan ambil di konter Sawah Senja.</p><button data-close>Oke, saya ambil</button>`);
+    return showPop(`<div class="confetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i}"></i>`).join("")}</div><div class="big">🎉</div><h2>${esc(own.nama)}, pesananmu siap!</h2>${own.item ? `<p class="pm2">${esc(own.item)}</p>` : ""}<p>Silakan ambil di konter Sawah Senja. Petugas akan menandai pesananmu setelah diserahkan.</p><button data-close>Oke, mengerti</button>`);
   }
   // belum memilih, tapi ada pesanan bernama sama yang baru siap: tanyakan dulu (bisa jadi milik orang lain)
   const maybe = !S.pilih.length ? fresh.find((r) => cands.some((c) => c.t === 3 && c.r.id === r.id)) : null;
