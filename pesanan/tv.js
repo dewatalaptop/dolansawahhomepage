@@ -158,7 +158,17 @@ const TES = Q.has("tes");
 let BUNYI = 0;   // jumlah bunyi yang sedang diputar
 let TANPA_JEDA = false;   // hanya untuk tes pembanding
 const LOGS = [];
-function LOG(m) { LOGS.push(new Date().toLocaleTimeString("id-ID") + "  " + m); if (LOGS.length > 10) LOGS.shift(); if (TES) diag(); }
+function LOG(m) { LOGS.push(new Date().toLocaleTimeString("id-ID") + "  " + m); if (LOGS.length > 10) LOGS.shift(); if (TES) diag(); if (/ditolak|gagal|media \d|waktu/.test(m)) laporStatus("galat"); }
+// Laporan status suara ke server (sawahSenjaDiag) agar masalah di TV bisa dibaca dari jauh. Hanya data teknis +
+// catatan LOG (tidak memuat nama tamu). Paling sering 1× per 2 menit.
+let tLapor = 0;
+function laporStatus(alasan) {
+  if (DEMO || Date.now() - tLapor < 120000) return; tLapor = Date.now();
+  let m = null; try { m = AUDM; } catch (e) { /* belum siap */ }
+  const data = { alasan, ua: navigator.userAgent, suara: S.sound, cara: CARA, log: LOGS.slice(),
+    musik: m ? { aktif: mAktif, turun: mTurun, paused: m.paused, t: Math.round(m.currentTime * 10) / 10, vol: m.volume, muted: m.muted, rs: m.readyState, ns: m.networkState, err: m.error ? m.error.code : null, src: (m.currentSrc || m.src || "").split("/").pop() } : null };
+  fetch(FN_PANGGIL.replace("sawahSenjaPanggil", "sawahSenjaDiag"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kode: "TVSTATUS", data }) }).catch(() => {});
+}
 const urlPanggil = (ids, fmt, tes) => `${FN_PANGGIL}?${tes ? "tes=1" : "ids=" + ids.map(encodeURIComponent).join(",")}${fmt === "mp3" ? "&fmt=mp3" : ""}${COL.includes("Uji") ? "&uji=1" : ""}`;
 let CARA = null; try { CARA = localStorage.getItem("tv-suara-cara"); } catch (e) { /* abaikan */ }
 const ingatCara = (c) => { if (CARA === c) return; CARA = c; try { localStorage.setItem("tv-suara-cara", c); } catch (e) { /* abaikan */ } LOG("cara suara yang berhasil: " + c); };
@@ -223,8 +233,10 @@ function fadeM(to, ms) {
 }
 function mainkanM() { try { const pr = AUDM.play(); if (pr && pr.catch) pr.catch((e) => { LOG("musik ditolak: " + e.name); mAktif = false; jagaVideo(); }); } catch (e) { /* abaikan */ } }
 function mulaiMusik() {
-  if (!MUSIK_VOL || mAktif) return; mAktif = true; const v = $("#jaga"); if (v) v.pause();
-  AUDM.src = MUSIK[mIdx]; AUDM.volume = 0; mainkanM(); fadeM(MUSIK_VOL, 2500); LOG("musik latar diputar");
+  if (!MUSIK_VOL || mAktif) return false; mAktif = true;
+  AUDM.src = MUSIK[mIdx]; AUDM.volume = 0.02; mainkanM(); fadeM(MUSIK_VOL, 2500); LOG("musik latar diputar: " + MUSIK[mIdx]);
+  setTimeout(() => laporStatus("status 20 dtk setelah OK"), 20000);
+  return true;
 }
 AUDM.onended = () => { if (MUSIK.length > 1) { mIdx = (mIdx + 1) % MUSIK.length; AUDM.src = MUSIK[mIdx]; mainkanM(); LOG("musik berikutnya: " + MUSIK[mIdx]); } };
 AUDM.onerror = () => { if (!mAktif) return; LOG("musik gagal: media " + (AUDM.error ? AUDM.error.code : "?")); mAktif = false; jagaVideo(); };
@@ -302,7 +314,9 @@ function jagaVideo() { const v = $("#jaga"); if (!v) return; }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") jagaVideo(); });
 function aktifkan() {
   jagaVideo();
-  if (!S.sound) { S.sound = true; LOG("suara diaktifkan (sentuhan/OK)"); bukaKunci(); putar(async () => mulaiMusik()); siapkanNama((S.semua || []).filter((r) => r.status === "dibuat")); fetch(`${FN_PANGGIL}?siapkan=1${fmtSiapkan()}`).catch(() => {}); }
+  // musik dimulai LANGSUNG di dalam sentuhan/OK (TV LG menolak memulai media setelah sentuhan berlalu); lonceng
+  // pembuka hanya bila musik dimatikan (?musik=0). Elemen lonceng/panggilan tetap bisa diputar sesudahnya.
+  if (!S.sound) { S.sound = true; LOG("suara diaktifkan (sentuhan/OK)"); if (!mulaiMusik()) bukaKunci(); siapkanNama((S.semua || []).filter((r) => r.status === "dibuat")); fetch(`${FN_PANGGIL}?siapkan=1${fmtSiapkan()}`).catch(() => {}); }
   $("#tap").classList.add("gone");
   const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
   wake();
