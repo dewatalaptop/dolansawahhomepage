@@ -194,3 +194,10 @@ body.mouse { cursor: default; }
 .tap.gone { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
 @keyframes putar { to { transform: rotate(360deg); } }
+
+/* ?tes — panel uji suara */
+#diag { position: absolute; left: 40px; bottom: 120px; z-index: 20; width: 900px; padding: 20px 26px; border-radius: 24px; background: rgba(10, 30, 18, .95); border: 3px solid var(--oranye5); color: #fff; font: 600 20px var(--fb); }
+#diag > b { font: 800 28px var(--fd); }
+#diag button { display: block; margin: 12px 0; height: 64px; padding: 0 30px; border: 0; border-radius: 16px; background: var(--oranye6); color: #fff; font: 800 26px var(--fb); }
+#diag button:focus { outline: 6px solid #FFE08A; }
+#diag pre { margin: 10px 0 0; white-space: pre-wrap; font: 600 18px/1.45 ui-monospace, Consolas, monospace; color: #D7EBCB; max-height: 260px; overflow: hidden; }

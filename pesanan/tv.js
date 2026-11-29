@@ -149,44 +149,105 @@ function sorot(fresh) {
 
 // ---------- suara panggilan (Cloud TTS di server: sawahSenjaSuara) ----------
 // [Pesanan atas nama][Andi][sudah bisa diambil di counter pengambilan.] → [Kami ulangi.] → kalimat yang sama.
-// Potongan tetap & klip nama dibuat terpisah (hemat kuota), hening di tepinya dipangkas agar sambungannya mulus.
-// Hanya berbunyi setelah layar TV disentuh / OK ditekan sekali (aturan browser). Bila server gagal / kuota gratis
-// bulan ini habis, TV tetap menyorot + membunyikan lonceng.
+// PENTING (LG webOS): bunyi dari Web Audio (AudioContext) sering TIDAK keluar di smart TV, apalagi saat ada video
+// diputar. Maka AudioContext hanya dipakai untuk MENDEKODE klip MP3 (tanpa memutar); klip dipangkas heningnya,
+// disambung jadi SATU berkas WAV (lonceng juga dibuat di sini), lalu diputar lewat elemen <audio> biasa.
+// Hanya berbunyi setelah layar TV disentuh / OK ditekan sekali (aturan browser). ?tes = panel uji suara di layar.
 const FN_SUARA = "https://us-central1-ai-app-builder-7bf8e.cloudfunctions.net/sawahSenjaSuara";
+const TES = Q.has("tes");
 const suaraCache = new Map();   // id pesanan → Promise<{ klip, awal, akhir, ulang }> (ArrayBuffer | null)
 const b64buf = (b) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+const LOGS = [];
+function LOG(m) { LOGS.push(new Date().toLocaleTimeString("id-ID") + "  " + m); if (LOGS.length > 9) LOGS.shift(); if (TES) diag(); }
 function ambilSuara(id) {
   if (DEMO || !S.sound) return null; if (suaraCache.has(id)) return suaraCache.get(id);
   const pr = fetch(FN_SUARA, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: { ids: [id], uji: COL.includes("Uji") } }) })
     .then((r) => r.json()).then((j) => { const x = j.result || {}, k = x.klip && x.klip[0], f = (b) => (b ? b64buf(b) : null); return { klip: f(k && k.b64), awal: f(x.awal), akhir: f(x.akhir), ulang: f(x.ulang) }; })
-    .catch(() => ({ klip: null }));
+    .catch((e) => { LOG("server suara gagal: " + e.message); return { klip: null }; });
   suaraCache.set(id, pr); setTimeout(() => suaraCache.delete(id), 30 * 60000); return pr;
 }
-const dekode = (buf) => new Promise((res) => { if (!buf) return res(null); try { AC.decodeAudioData(buf.slice(0), (b) => res(pangkas(b)), () => res(null)); } catch (e) { res(null); } });
-// buang hening di awal/akhir klip (ambang 1,5% puncak, sisa 25 ms) supaya potongan tersambung seperti satu kalimat
+let AC = null, SR = 44100;
+function acOk() { try { if (!AC) { const K = window.AudioContext || window.webkitAudioContext; AC = new K(); } SR = AC.sampleRate || 44100; return true; } catch (e) { LOG("AudioContext tidak tersedia: " + e.message); return false; } }
+// MP3 → Float32 mono yang sudah dipangkas heningnya (ambang 1,5% puncak, sisa 25 ms)
+const dekode = (buf) => new Promise((res) => {
+  if (!buf || !acOk()) return res(null);
+  try { const pr = AC.decodeAudioData(buf.slice(0), (b) => res(pangkas(b)), () => { LOG("dekode MP3 gagal"); res(null); }); if (pr && pr.catch) pr.catch(() => res(null)); } catch (e) { LOG("dekode galat: " + e.message); res(null); }
+});
 function pangkas(b) {
   const x = b.getChannelData(0); let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
   const th = pk * 0.015, pad = Math.round(0.025 * b.sampleRate); let a = 0, z = x.length - 1; while (a < z && Math.abs(x[a]) < th) a++; while (z > a && Math.abs(x[z]) < th) z--;
-  a = Math.max(0, a - pad); z = Math.min(x.length, z + pad); const n = Math.max(1, z - a), o = AC.createBuffer(b.numberOfChannels, n, b.sampleRate);
-  for (let c = 0; c < b.numberOfChannels; c++) o.getChannelData(c).set(b.getChannelData(c).subarray(a, a + n)); return o;
+  return x.slice(Math.max(0, a - pad), Math.min(x.length, z + pad));
 }
-// putar urutan klip mulai detik ke-`mulai`; resolve saat selesai (maks 40 dtk)
-async function panggil(grp, mulai) {
+// lonceng "ding-dong" (n kali) sebagai sampel
+function nada(n) {
+  const x = new Float32Array(Math.round((n * 0.6 + 0.6) * SR));
+  for (let k = 0; k < n; k++) [784, 988, 1319].forEach((hz, i) => { const s0 = Math.round((k * 0.6 + i * 0.13) * SR), L = Math.round(0.55 * SR);
+    for (let j = 0; j < L && s0 + j < x.length; j++) { const t = j / SR, env = t < 0.02 ? t / 0.02 : Math.exp(-(t - 0.02) * 9); x[s0 + j] += 0.22 * env * Math.sin(2 * Math.PI * hz * t); } });
+  return x;
+}
+// potongan (Float32Array) & jeda (angka detik) → berkas WAV 16-bit mono
+function wav(parts) {
+  const len = parts.reduce((s, p) => s + (typeof p === "number" ? Math.round(p * SR) : p.length), 0), buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + len * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, SR, true); v.setUint32(28, SR * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, len * 2, true);
+  let o = 44; for (const p of parts) { if (typeof p === "number") { o += Math.round(p * SR) * 2; continue; } for (let i = 0; i < p.length; i++, o += 2) v.setInt16(o, Math.max(-1, Math.min(1, p[i])) * 32767, true); }
+  return { blob: new Blob([buf], { type: "audio/wav" }), dur: len / SR };
+}
+const AUD = document.createElement("audio"); AUD.preload = "auto"; AUD.setAttribute("playsinline", ""); AUD.style.display = "none"; document.body.appendChild(AUD);
+let audUrl = null, antri = Promise.resolve();
+// satu elemen <audio> → bunyi diantre berurutan (tidak saling memotong)
+function putar(parts, label) { const run = () => putar1(parts, label); antri = antri.then(run, run); return antri; }
+// dipanggil LANGSUNG di dalam sentuhan/OK (bukan lewat antrean): membuka kunci elemen <audio> untuk bunyi berikutnya
+function bukaKunci(parts, label) { antri = putar1(parts, label); return antri; }
+function putar1(parts, label) {
+  return new Promise((res) => {
+    const { blob, dur } = wav(parts); if (audUrl) URL.revokeObjectURL(audUrl); audUrl = URL.createObjectURL(blob);
+    let done = false; const fin = (why) => { if (done) return; done = true; LOG(`${label}: ${why}`); res(why); };
+    AUD.onended = () => fin("selesai diputar ✓"); AUD.onerror = () => fin("galat media " + (AUD.error ? AUD.error.code : "?"));
+    AUD.src = audUrl; AUD.volume = 1; AUD.muted = false;
+    setTimeout(() => fin("batas waktu"), dur * 1000 + 5000);
+    try { const pr = AUD.play(); if (pr && pr.catch) pr.catch((e) => fin("DITOLAK browser: " + e.name)); } catch (e) { fin("galat: " + e.message); }
+  });
+}
+function chime(n) { if (S.sound) putar([nada(n)], "lonceng"); }
+// rangkai panggilan untuk kelompok pesanan → potongan siap diputar (atau null)
+async function rangkai(data) {
+  const nama = (await Promise.all(data.map((d) => (d && d.klip ? dekode(d.klip) : null)))).filter(Boolean); if (!nama.length) return null;
+  const tetap = data.find((d) => d && d.awal && d.akhir) || {};
+  const [awal, akhir, ulang] = await Promise.all([dekode(tetap.awal), dekode(tetap.akhir), dekode(tetap.ulang)]); if (!awal || !akhir) return null;
+  const kalimat = []; nama.forEach((n) => kalimat.push(awal, 0.06, n, 0.08, akhir, 0.5));
+  return [...kalimat, ...(ulang ? [ulang, 0.35] : [0.3]), ...kalimat];
+}
+// lonceng dulu (langsung), sambil mengunduh & menyusun suara; lalu panggilan. Resolve saat selesai.
+async function panggil(grp) {
   if (!S.sound || DEMO) return;
+  acOk(); LOG(`panggil ${grp.map((r) => r.nama).join(", ")}`);
+  const siapkan = Promise.race([Promise.all(grp.slice(0, 6).map((r) => ambilSuara(r.id))), new Promise((r) => setTimeout(() => r(null), 12000))]).then((d) => (d ? rangkai(d) : null)).catch(() => null);
+  await putar([nada(2)], "lonceng");
+  const parts = await siapkan; if (!parts) { LOG("suara nama tidak tersedia (server/kuota) → hanya lonceng"); return; }
+  await putar([0.15, ...parts], "panggilan");
+}
+// ---------- ?tes: panel uji suara di layar TV ----------
+function diag() {
+  let d = $("#diag");
+  if (!d) {   // kerangka dibuat sekali; selanjutnya hanya teks yang diperbarui (tombol tidak hilang saat ditekan)
+    d = document.createElement("div"); d.id = "diag"; $("#stage").appendChild(d);
+    d.innerHTML = `<b>Tes suara</b><button id="tesBtn">🔊 Tes suara (tekan OK)</button><p id="diagInfo"></p><pre id="diagLog"></pre>`;
+    $("#tesBtn").onclick = (e) => { e.stopPropagation(); aktifkan(); tesSuara(); };
+  }
+  $("#diagInfo").innerHTML = `Suara aktif: <b>${S.sound ? "ya" : "BELUM — tekan OK dulu"}</b> · AudioContext: ${esc(AC ? AC.state : "belum dibuat")} · format WAV: ${esc(AUD.canPlayType("audio/wav") || "tidak")}`;
+  $("#diagLog").textContent = LOGS.join(String.fromCharCode(10)) || "belum ada kejadian";
+}
+async function tesSuara() {
+  LOG("tes dimulai"); acOk(); await bukaKunci([nada(2)], "tes lonceng");
   try {
-    AC = AC || new AudioContext(); if (AC.state === "suspended") await AC.resume();
-    const data = await Promise.race([Promise.all(grp.slice(0, 6).map((r) => ambilSuara(r.id))), new Promise((r) => setTimeout(() => r(null), 12000))]); if (!data) return;
-    const nama = (await Promise.all(data.map((d) => (d && d.klip ? dekode(d.klip) : null)))).filter(Boolean); if (!nama.length) return;
-    const tetap = data.find((d) => d && d.awal && d.akhir) || {};
-    const [awal, akhir, ulang] = await Promise.all([dekode(tetap.awal), dekode(tetap.akhir), dekode(tetap.ulang)]);
-    if (!awal || !akhir) return;
-    // [klip, jeda sesudahnya (dtk)]
-    const kalimat = nama.flatMap((n) => [[awal, 0.06], [n, 0.08], [akhir, 0.5]]);
-    const urut = [...kalimat, ...(ulang ? [[ulang, 0.35]] : [[null, 0.3]]), ...kalimat];
-    let t = Math.max(AC.currentTime + 0.05, mulai);
-    for (const [b, jeda] of urut) { if (b) { const src = AC.createBufferSource(); src.buffer = b; src.connect(AC.destination); src.start(t); t += b.duration; } t += jeda; }
-    await new Promise((r) => setTimeout(r, Math.min(40000, (t - AC.currentTime) * 1000)));
-  } catch (e) { console.warn("suara", e); }
+    const j = await (await fetch(FN_SUARA, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: { tes: true } }) })).json();
+    const x = j.result || {}; if (!x.awal) { LOG("server tes: " + JSON.stringify(j.error || j).slice(0, 80)); return; }
+    const [awal, akhir, ulang] = await Promise.all([dekode(b64buf(x.awal)), dekode(b64buf(x.akhir)), dekode(b64buf(x.ulang))]);
+    if (!awal) return LOG("dekode gagal → TV tidak bisa membaca MP3 lewat AudioContext");
+    await putar([0.2, awal, 0.5, akhir, 0.5, ulang], "tes suara");
+  } catch (e) { LOG("tes galat: " + e.message); }
 }
 function nextSpot() {
   // gabungkan semua yang mengantre jadi satu sorotan (tidak menumpuk puluhan detik), dan lewati yang sudah diambil/dibatalkan
@@ -199,17 +260,10 @@ function nextSpot() {
     ${grp.length === 1 ? `<h2 class="${ukur(first.nama, 9, 15)}">${esc(first.nama)}</h2>${first.item ? `<p class="spm">${esc(first.item)}</p>` : ""}`
       : `<div class="more">${grp.slice(0, 8).map((r) => `<span>${esc(r.nama)}</span>`).join("")}${grp.length > 8 ? `<span>+${grp.length - 8}</span>` : ""}</div>`}
     <div class="spa">🍽️ Silakan ambil di konter</div></div>`;
-  sp.hidden = false; sp.classList.remove("out"); chime(2);
-  // sorotan tetap tampil sampai panggilan suara selesai (minimal SOROT_MS)
+  sp.hidden = false; sp.classList.remove("out");
+  // sorotan tetap tampil sampai lonceng + panggilan suara selesai (minimal SOROT_MS)
   const minimal = new Promise((r) => setTimeout(r, grp.length === 1 ? SOROT_MS : SOROT_MS + 1500));
-  Promise.all([minimal, panggil(grp, AC ? AC.currentTime + 1.5 : 0)]).then(() => { sp.classList.add("out"); setTimeout(() => { sp.hidden = true; sp.innerHTML = ""; render(); nextSpot(); }, 500); });
-}
-let AC = null;
-function chime(n) {
-  if (!S.sound) return;
-  try { AC = AC || new AudioContext(); if (AC.state === "suspended") AC.resume(); const t = AC.currentTime;
-    for (let k = 0; k < n; k++) [784, 988, 1319].forEach((hz, i) => { const o = AC.createOscillator(), g = AC.createGain(), s = t + k * 0.6 + i * 0.13; o.type = "sine"; o.frequency.value = hz; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.25, s + 0.02); g.gain.exponentialRampToValueAtTime(0.001, s + 0.5); o.connect(g).connect(AC.destination); o.start(s); o.stop(s + 0.55); });
-  } catch (e) { /* abaikan */ }
+  Promise.all([minimal, panggil(grp)]).then(() => { sp.classList.add("out"); setTimeout(() => { sp.hidden = true; sp.innerHTML = ""; render(); nextSpot(); }, 500); });
 }
 
 // ---------- TV: suara, layar penuh, layar tetap menyala, kursor tersembunyi ----------
@@ -221,7 +275,7 @@ jagaVideo(); setInterval(jagaVideo, 20000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") jagaVideo(); });
 function aktifkan() {
   jagaVideo();
-  if (!S.sound) { S.sound = true; chime(1); }
+  if (!S.sound) { S.sound = true; acOk(); if (AC && AC.state === "suspended") AC.resume().catch(() => {}); LOG("suara diaktifkan (sentuhan/OK)"); bukaKunci([nada(1)], "lonceng"); }
   $("#tap").classList.add("gone");
   const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
   wake();
@@ -236,5 +290,6 @@ addEventListener("online", () => { S.online = true; liveChip(); }); addEventList
 setInterval(() => { const h = jamWIB(); if (h >= 4 && h < 4.02 && performance.now() > 120000) location.reload(); }, 50000);
 
 liveChip();
+if (TES) { diag(); setTimeout(() => { const b = $("#tesBtn"); if (b) b.focus(); }, 500); }
 if (DEMO) demo(); else live();
-window.__tv = S;
+window.__tv = S; window.__tvLog = LOGS;
