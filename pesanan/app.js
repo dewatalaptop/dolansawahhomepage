@@ -27,7 +27,7 @@ const lalu = (d) => { const m = mnt(d); return m < 1 ? "baru saja" : m < 60 ? `$
 const jam = jamKini;
 const jamDari = jamWib;
 const inisial = (n) => norm(n).split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-const HUE = (n) => { let h = 0; for (const c of norm(n)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const HUE = (n) => { let h = 0; for (const c of norm(n)) h = (h * 31 + c.charCodeAt(0)) % 360; return [140, 24, 105, 34, 155, 16][h % 6]; };   // hanya hijau & oranye (tema TV)
 
 // ---------- data ----------
 function setList(rows) {
