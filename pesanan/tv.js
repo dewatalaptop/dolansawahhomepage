@@ -143,7 +143,38 @@ setInterval(() => { if (!S.spotOn) render(); }, 30000);   // perbarui "x mnt lal
 
 // ---------- sorotan pesanan baru siap ----------
 function sorot(fresh) {
+  fresh.forEach((r) => ambilSuara(r.id));   // mulai unduh suara sekarang juga, sambil sorotan tampil
   S.queue.push(fresh); if (!S.spotOn) nextSpot();
+}
+
+// ---------- suara panggilan (Cloud TTS di server: sawahSenjaSuara) ----------
+// "Pesanan atas nama Andi, sudah bisa diambil di counter pengambilan." → "Sekali lagi," → kalimat yang sama.
+// Hanya berbunyi setelah layar TV disentuh / OK ditekan sekali (aturan browser). Bila server gagal / kuota gratis
+// bulan ini habis, TV tetap menyorot + membunyikan lonceng.
+const FN_SUARA = "https://us-central1-ai-app-builder-7bf8e.cloudfunctions.net/sawahSenjaSuara";
+const suaraCache = new Map();   // id pesanan → Promise<{ klip: ArrayBuffer|null, lagi: ArrayBuffer|null }>
+const b64buf = (b) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+function ambilSuara(id) {
+  if (DEMO || !S.sound) return null; if (suaraCache.has(id)) return suaraCache.get(id);
+  const pr = fetch(FN_SUARA, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: { ids: [id], uji: COL.includes("Uji") } }) })
+    .then((r) => r.json()).then((j) => { const k = j.result && j.result.klip && j.result.klip[0]; return { klip: k && k.b64 ? b64buf(k.b64) : null, lagi: j.result && j.result.lagi ? b64buf(j.result.lagi) : null }; })
+    .catch(() => ({ klip: null, lagi: null }));
+  suaraCache.set(id, pr); setTimeout(() => suaraCache.delete(id), 30 * 60000); return pr;
+}
+const dekode = (buf) => new Promise((res) => { try { AC.decodeAudioData(buf.slice(0), res, () => res(null)); } catch (e) { res(null); } });
+// putar urutan klip mulai detik ke-`mulai`; resolve saat selesai (maks 40 dtk)
+async function panggil(grp, mulai) {
+  if (!S.sound || DEMO) return;
+  try {
+    AC = AC || new AudioContext(); if (AC.state === "suspended") await AC.resume();
+    const data = await Promise.race([Promise.all(grp.slice(0, 6).map((r) => ambilSuara(r.id))), new Promise((r) => setTimeout(() => r(null), 12000))]); if (!data) return;
+    const nama = (await Promise.all(data.map((d) => (d && d.klip ? dekode(d.klip) : null)))).filter(Boolean); if (!nama.length) return;
+    const lagiBuf = data.find((d) => d && d.lagi), lagi = lagiBuf ? await dekode(lagiBuf.lagi) : null;
+    const urut = [...nama, "jeda", ...(lagi ? [lagi] : []), ...nama];
+    let t = Math.max(AC.currentTime + 0.05, mulai);
+    for (const b of urut) { if (b === "jeda") { t += 0.7; continue; } const src = AC.createBufferSource(), g = AC.createGain(); g.gain.value = 1; src.buffer = b; src.connect(g).connect(AC.destination); src.start(t); t += b.duration + (b === lagi ? 0.1 : 0.35); }
+    await new Promise((r) => setTimeout(r, Math.min(40000, (t - AC.currentTime) * 1000)));
+  } catch (e) { console.warn("suara", e); }
 }
 function nextSpot() {
   // gabungkan semua yang mengantre jadi satu sorotan (tidak menumpuk puluhan detik), dan lewati yang sudah diambil/dibatalkan
@@ -157,7 +188,9 @@ function nextSpot() {
       : `<div class="more">${grp.slice(0, 8).map((r) => `<span>${esc(r.nama)}</span>`).join("")}${grp.length > 8 ? `<span>+${grp.length - 8}</span>` : ""}</div>`}
     <div class="spa">🍽️ Silakan ambil di konter</div></div>`;
   sp.hidden = false; sp.classList.remove("out"); chime(2);
-  setTimeout(() => { sp.classList.add("out"); setTimeout(() => { sp.hidden = true; sp.innerHTML = ""; render(); nextSpot(); }, 500); }, grp.length === 1 ? SOROT_MS : SOROT_MS + 1500);
+  // sorotan tetap tampil sampai panggilan suara selesai (minimal SOROT_MS)
+  const minimal = new Promise((r) => setTimeout(r, grp.length === 1 ? SOROT_MS : SOROT_MS + 1500));
+  Promise.all([minimal, panggil(grp, AC ? AC.currentTime + 1.5 : 0)]).then(() => { sp.classList.add("out"); setTimeout(() => { sp.hidden = true; sp.innerHTML = ""; render(); nextSpot(); }, 500); });
 }
 let AC = null;
 function chime(n) {
@@ -182,7 +215,7 @@ function aktifkan() {
   wake();
 }
 addEventListener("pointerdown", aktifkan); addEventListener("keydown", (e) => { if (["Enter", " ", "OK", "Select"].includes(e.key) || e.keyCode === 13) aktifkan(); });
-setTimeout(() => $("#tap").classList.add("gone"), 45000);
+// petunjuk "ketuk layar" tetap tampil sampai disentuh: tanpa itu TV tidak boleh bersuara (panggilan nama tidak terdengar)
 let mt = null; addEventListener("mousemove", () => { document.body.classList.add("mouse"); clearTimeout(mt); mt = setTimeout(() => document.body.classList.remove("mouse"), 3000); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
 wake();
