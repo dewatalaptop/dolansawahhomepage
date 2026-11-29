@@ -152,6 +152,8 @@ setInterval(() => { if (!S.spotOn) render(); }, 30000);   // perbarui "x mnt lal
 const FN_PANGGIL = "https://us-central1-ai-app-builder-7bf8e.cloudfunctions.net/sawahSenjaPanggil";
 const LONCENG = new URL("tv-lonceng.mp3", location.href).href;
 const TES = Q.has("tes");
+let BUNYI = 0;   // jumlah bunyi yang sedang diputar
+let TANPA_JEDA = false;   // hanya untuk tes pembanding
 const LOGS = [];
 function LOG(m) { LOGS.push(new Date().toLocaleTimeString("id-ID") + "  " + m); if (LOGS.length > 10) LOGS.shift(); if (TES) diag(); }
 const urlPanggil = (ids, fmt, tes) => `${FN_PANGGIL}?${tes ? "tes=1" : "ids=" + ids.map(encodeURIComponent).join(",")}${fmt === "mp3" ? "&fmt=mp3" : ""}${COL.includes("Uji") ? "&uji=1" : ""}`;
@@ -162,7 +164,9 @@ let antri = Promise.resolve();
 // putar alamat lewat <audio> → "ok" | "media N" | "ditolak …" | "waktu"
 function media(src, label) {
   return new Promise((res) => {
-    let done = false; const fin = (r) => { if (done) return; done = true; LOG(`${label}: ${r === "ok" ? "selesai diputar ✓" : r}`); res(r); };
+    // LG webOS: video logo (pencegah screen saver) bisa "memegang" jalur suara → jeda selama berbunyi
+    const v = $("#jaga"); if (v && !TANPA_JEDA) v.pause(); BUNYI++;
+    let done = false; const fin = (r) => { if (done) return; done = true; BUNYI--; if (v) jagaVideo(); LOG(`${label}: ${r === "ok" ? "selesai diputar ✓" : r}`); res(r); };
     AUD.onended = () => fin("ok"); AUD.onerror = () => fin("media " + (AUD.error ? AUD.error.code : "?"));
     AUD.src = src; AUD.volume = 1; AUD.muted = false; setTimeout(() => fin("waktu"), 30000);
     try { const pr = AUD.play(); if (pr && pr.catch) pr.catch((e) => fin("ditolak " + e.name)); } catch (e) { fin("galat " + e.message); }
@@ -178,11 +182,11 @@ async function webaudio(src, label) {
     if (AC.state === "suspended") await AC.resume();
     const buf = await (await fetch(src)).arrayBuffer();
     const ab = await new Promise((ok, no) => { const pr = AC.decodeAudioData(buf, ok, no); if (pr && pr.catch) pr.catch(no); });
-    if (v) v.pause();
+    if (v) v.pause(); BUNYI++;
     await new Promise((ok) => { const n = AC.createBufferSource(); n.buffer = ab; n.connect(AC.destination); n.onended = ok; n.start(); setTimeout(ok, ab.duration * 1000 + 1500); });
     LOG(`${label} (Web Audio): selesai diputar ✓ · AudioContext ${AC.state}`); return "ok";
   } catch (e) { LOG(`${label} (Web Audio): gagal ${e && (e.name || e.message)}`); return "gagal"; }
-  finally { if (v) jagaVideo(); }
+  finally { BUNYI = Math.max(0, BUNYI - 1); if (v) jagaVideo(); }
 }
 // putar satu berkas dengan cara yang diingat; bila gagal, coba cara berikutnya
 async function putarBerkas(srcWav, srcMp3, label) {
@@ -210,8 +214,13 @@ function diag() {
   let d = $("#diag");
   if (!d) {   // kerangka dibuat sekali; selanjutnya hanya teks yang diperbarui (tombol tidak hilang saat ditekan)
     d = document.createElement("div"); d.id = "diag"; $("#stage").appendChild(d);
-    d.innerHTML = `<b>Tes suara</b><button id="tesBtn">🔊 Tes suara (tekan OK)</button><p id="diagInfo"></p><pre id="diagLog"></pre>`;
-    $("#tesBtn").onclick = (e) => { e.stopPropagation(); aktifkan(); tesSuara(); };
+    d.innerHTML = `<b>Tes suara</b> <span class="dh">pilih tombol dengan panah ◀ ▶, tekan OK, lalu dengarkan</span>
+      <div class="db"><button id="tesBtn">1 · Tes suara</button><button id="tesWA">2 · Tes jalur lain</button><button id="tesV">3 · Tes tanpa jeda video</button></div><p id="diagInfo"></p><pre id="diagLog"></pre>`;
+    $("#tesBtn").onclick = (e) => { e.stopPropagation(); aktifkan(); TANPA_JEDA = false; tesSuara(); };
+    $("#tesWA").onclick = (e) => { e.stopPropagation(); aktifkan(); LOG("tes 2: jalur Web Audio"); putar(async () => { await webaudio(LONCENG, "tes2 lonceng"); await webaudio(urlPanggil([], "mp3", true), "tes2 suara"); }); };
+    $("#tesV").onclick = (e) => { e.stopPropagation(); aktifkan(); TANPA_JEDA = true; LOG("tes 3: video logo TIDAK dijeda"); putar(async () => { await lonceng("tes3 lonceng"); await media(urlPanggil([], "mp3", true), "tes3 suara"); TANPA_JEDA = false; }); };
+    d.addEventListener("keydown", (e) => { const bs = [...d.querySelectorAll("button")], i = bs.indexOf(document.activeElement); if (i < 0) return;
+      if (e.key === "ArrowRight") { bs[(i + 1) % bs.length].focus(); e.preventDefault(); } else if (e.key === "ArrowLeft") { bs[(i + bs.length - 1) % bs.length].focus(); e.preventDefault(); } });
   }
   $("#diagInfo").innerHTML = `Suara aktif: <b>${S.sound ? "ya" : "BELUM — tekan OK dulu"}</b> · cara tersimpan: ${esc(CARA || "belum ada")} · mp3: ${esc(AUD.canPlayType("audio/mpeg") || "tidak")} · wav: ${esc(AUD.canPlayType("audio/wav") || "tidak")}`;
   $("#diagLog").textContent = LOGS.join(String.fromCharCode(10)) || "belum ada kejadian";
@@ -242,7 +251,7 @@ function nextSpot() {
 let wl = null; async function wake() { try { if ("wakeLock" in navigator && !wl) { wl = await navigator.wakeLock.request("screen"); wl.addEventListener("release", () => { wl = null; }); } } catch (e) { /* abaikan */ } }
 // Cegah screen saver / layar mati: (1) Wake Lock bila didukung, (2) video bisu berulang di logo — smart TV seperti
 // LG webOS menganggap ada video diputar sehingga screen saver tidak muncul. Dijaga tetap berputar setiap 20 detik.
-function jagaVideo() { const v = $("#jaga"); if (!v) return; v.muted = true; v.loop = true; if (v.paused || v.ended) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } }
+function jagaVideo() { const v = $("#jaga"); if (!v || BUNYI > 0) return; /* jangan jalankan video selagi suara berbunyi */ v.muted = true; v.loop = true; if (v.paused || v.ended) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } }
 jagaVideo(); setInterval(jagaVideo, 20000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") jagaVideo(); });
 function aktifkan() {
