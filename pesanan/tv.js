@@ -1,15 +1,16 @@
 // Layar TV Sawah Senja — daftar pesanan SIAP DIAMBIL + QR ke halaman pelanggan. Hanya membaca Firestore.
 //   sawahSenjaSiap/{id} { nama, item?, status: "dibuat" | "siap" | "diambil", dibuat, siap? }
 // ?demo = contoh data bergerak (tanpa Firestore) · ?ringan = matikan animasi latar (untuk TV/box yang lambat)
+import { sekarang, sinkron, awalHari, menit, jamKini, tanggalKini, jamWIB } from "./waktu.js";
 const Q = new URLSearchParams(location.search), DEMO = Q.has("demo");
-const COL = "sawahSenjaSiap", PER = 8, GANTI_HAL = 9000, BARU_MNT = 2, SOROT_MS = 6500;
+const COL = "sawahSenjaSiap", BATAS = 500, PER = 8, GANTI_HAL = 9000, BARU_MNT = 2, SOROT_MS = 6500;
 if (Q.has("ringan")) document.documentElement.classList.add("ringan");
 
 const S = { siap: [], nDibuat: 0, loaded: false, online: navigator.onLine, synced: DEMO, err: "", seen: new Map(), shown: new Set(), page: 0, sound: false, queue: [], spotOn: false, lastCount: -1 };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const toD = (t) => (t && t.toDate ? t.toDate() : t instanceof Date ? t : t ? new Date(t) : null);
-const mnt = (d) => (d ? Math.max(0, Math.floor((Date.now() - d) / 60000)) : 0);
+const mnt = menit;   // jam server (lihat waktu.js), bukan jam TV box yang bisa salah
 const lalu = (d) => { const m = mnt(d); return m < 1 ? "baru saja" : m < 60 ? `${m} mnt lalu` : `${Math.floor(m / 60)} jam lalu`; };
 const inisial = (n) => String(n).trim().split(/\s+/).filter((w) => /[a-z0-9]/i.test(w)).slice(0, 2).map((w) => w.match(/[a-z0-9]/i)[0]).join("").toUpperCase() || "?";
 const WARNA = ["#2F8F46", "#E8742A", "#3BA55C", "#D9622B", "#1E7A3D", "#F29A38"];
@@ -59,9 +60,8 @@ $("#tk").innerHTML = satu + satu;
 
 // ---------- jam ----------
 function jam() {
-  const d = new Date();
-  $("#clock").textContent = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(".", ":");
-  $("#date").textContent = d.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" });
+  $("#clock").textContent = jamKini();
+  $("#date").textContent = tanggalKini();
 }
 jam(); setInterval(jam, 5000);
 const liveChip = () => { const on = S.online && S.synced, el = $("#live"); el.className = "live" + (on ? "" : " off"); el.innerHTML = `<i></i>${DEMO ? "Contoh" : on ? "Langsung" : S.online ? "Menyambung…" : "Offline"}`; };
@@ -82,10 +82,12 @@ async function live() {
     const [{ initializeApp }, F] = await Promise.all([import("https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js"), import("https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js")]);
     const app = initializeApp({ apiKey: "AIzaSyCiBe6t2_26DflR3W7TbDf4HwDI5Hh0TI4", authDomain: "ai-app-builder-7bf8e.firebaseapp.com", projectId: "ai-app-builder-7bf8e" }, "tv");
     const db = F.initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
-    let unsub = null, day = "";
-    const sub = () => {   // aturan baca mewajibkan filter "hari ini"; ganti langganan saat tengah malam
-      const d0 = new Date(); d0.setHours(0, 0, 0, 0); if (d0.toDateString() === day) return; day = d0.toDateString(); if (unsub) unsub();
-      unsub = F.onSnapshot(F.query(F.collection(db, COL), F.where("dibuat", ">=", F.Timestamp.fromDate(d0)), F.orderBy("dibuat", "asc"), F.limit(300)), { includeMetadataChanges: true }, (snap) => {
+    await sinkron(); jam(); setInterval(() => sinkron().then(jam), 30 * 60000);
+    let unsub = null, day = 0;
+    const sub = () => {   // aturan baca mewajibkan filter "hari ini" (WIB, jam server); ganti langganan saat tengah malam
+      const d0 = awalHari(); if (+d0 === day) return; day = +d0; if (unsub) unsub();
+      // terbaru dulu: di hari sangat ramai (> BATAS pesanan) yang terpotong adalah pesanan lama, bukan yang baru masuk
+      unsub = F.onSnapshot(F.query(F.collection(db, COL), F.where("dibuat", ">=", F.Timestamp.fromDate(d0)), F.orderBy("dibuat", "desc"), F.limit(BATAS)), { includeMetadataChanges: true }, (snap) => {
         S.synced = !snap.metadata.fromCache; S.err = ""; liveChip(); setList(snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) })));
       }, (e) => { console.error(e); S.err = "Gagal memuat data. Halaman akan mencoba lagi."; S.loaded = true; render(); setTimeout(() => location.reload(), 60000); });
     };
@@ -102,8 +104,7 @@ function demo() {
 }
 
 // ---------- tampilan kanan ----------
-let pageTimer = null;
-function render() {
+function render(flip) {
   if (!S.loaded) return;
   const n = S.siap.length, pages = Math.max(1, Math.ceil(n / PER)); if (S.page >= pages) S.page = 0;
   const vis = S.siap.slice(S.page * PER, S.page * PER + PER), one = n <= 4;
@@ -127,9 +128,10 @@ function render() {
   $("#right").innerHTML = `<div class="rh"><h2><span class="dot"></span>Siap Diambil</h2><span class="cnt ${S.lastCount !== -1 && S.lastCount !== n ? "pop" : ""}">${n}</span>${cook}</div>
     <p class="rsub">Namamu muncul di sini? Silakan ambil pesananmu di konter 🍽️</p>${S.err ? `<div class="err">${esc(S.err)}</div>` : ""}${body}`;
   S.lastCount = n;
-  clearInterval(pageTimer);
-  if (pages > 1) pageTimer = setInterval(() => { S.page = (S.page + 1) % pages; render(); const l = $("#list"); if (l) l.classList.add("flip"); }, GANTI_HAL);
+  if (flip) { const l = $("#list"); if (l) l.classList.add("flip"); }
 }
+// ganti halaman dengan pewaktu tetap: pembaruan data (sering di jam sibuk) tidak boleh mengulang hitungannya
+setInterval(() => { const pages = Math.ceil(S.siap.length / PER); if (pages > 1 && !S.spotOn) { S.page = (S.page + 1) % pages; render(true); } }, GANTI_HAL);
 setInterval(() => { if (!S.spotOn) render(); }, 30000);   // perbarui "x mnt lalu" dan tanda BARU
 
 // ---------- sorotan pesanan baru siap ----------
@@ -137,7 +139,10 @@ function sorot(fresh) {
   S.queue.push(fresh); if (!S.spotOn) nextSpot();
 }
 function nextSpot() {
-  const grp = S.queue.shift(); if (!grp) { S.spotOn = false; return; }
+  // gabungkan semua yang mengantre jadi satu sorotan (tidak menumpuk puluhan detik), dan lewati yang sudah diambil/dibatalkan
+  const ada = new Set(S.siap.map((r) => r.id)), grp = [];
+  while (S.queue.length) for (const r of S.queue.shift()) if (ada.has(r.id) && !grp.some((x) => x.id === r.id)) grp.push(r);
+  if (!grp.length) { S.spotOn = false; return; }
   S.spotOn = true; const sp = $("#spot"), first = grp[0];
   const cf = Array.from({ length: 46 }, (_, i) => `<i style="--x:${(i * 37) % 100};--c:${["#E8742A", "#3BA55C", "#FFC23F", "#F29A38", "#2F8F46"][i % 5]};--d:${(2.2 + (i % 7) * .25).toFixed(2)}s;--o:${((i % 9) * .12).toFixed(2)}s;--r:${(i % 2 ? 1 : -1) * (240 + i * 13)}deg"></i>`).join("");
   sp.innerHTML = `<div class="spc"><div class="cf" aria-hidden="true">${cf}</div><div class="sfood"><img src="tv-makanan.webp" alt=""><span class="pf l">🎉</span><span class="pf r">🎉</span></div><span class="spk">✓ PESANAN SIAP DIAMBIL</span>
@@ -170,7 +175,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 wake();
 addEventListener("online", () => { S.online = true; liveChip(); }); addEventListener("offline", () => { S.online = false; liveChip(); });
 // muat ulang otomatis pukul 04.00 agar TV selalu memakai versi terbaru
-setInterval(() => { const d = new Date(); if (d.getHours() === 4 && d.getMinutes() === 0 && performance.now() > 120000) location.reload(); }, 50000);
+setInterval(() => { const h = jamWIB(); if (h >= 4 && h < 4.02 && performance.now() > 120000) location.reload(); }, 50000);
 
 liveChip();
 if (DEMO) demo(); else live();

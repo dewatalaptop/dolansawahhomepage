@@ -2,6 +2,7 @@
 // Membaca sawahSenjaSiap secara langsung (Firestore), menulis HANYA lewat Cloud Function yang memeriksa PIN
 // di server pada setiap aksi (aturan Firestore menolak tulis langsung). PIN bawaan: 1234.
 import { sawahArt } from "./art.js";
+import { sinkron, awalHari, menit, jamDari as jamWib } from "./waktu.js";
 
 const FN = "https://us-central1-ai-app-builder-7bf8e.cloudfunctions.net/";
 const COL = "sawahSenjaSiap", KEY = "ssp-pin-petugas";
@@ -10,9 +11,9 @@ try { S.pin = localStorage.getItem(KEY) || ""; } catch (e) { /* tanpa penyimpana
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const toD = (t) => (t && t.toDate ? t.toDate() : null);
-const mnt = (d) => (d ? Math.max(0, Math.floor((Date.now() - d) / 60000)) : 0);
+const mnt = menit;
 const lama = (d) => { const m = mnt(d); return m < 1 ? "baru saja" : m < 60 ? `${m} mnt` : `${Math.floor(m / 60)} j ${m % 60} m`; };
-const jamDari = (d) => (d ? d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "–");
+const jamDari = (d) => (d ? jamWib(d) : "–");
 const app = $("#app");
 
 // ---------- server ----------
@@ -20,6 +21,8 @@ async function call(fn, data) {
   let r; try { r = await fetch(FN + fn, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data }) }); }
   catch (e) { throw Object.assign(new Error(navigator.onLine ? "Server tidak terjangkau. Coba lagi." : "Tidak ada internet."), { code: "net" }); }
   const j = await r.json().catch(() => ({})); if (j.error) throw Object.assign(new Error(j.error.message || "Gagal"), { code: j.error.status });
+  // server sibuk / gangguan (503, 429, halaman galat bukan JSON): jangan dianggap berhasil
+  if (!r.ok || !("result" in j)) throw Object.assign(new Error(r.status === 429 ? "Server sedang sibuk. Coba lagi sebentar." : `Server sedang gangguan (${r.status}). Coba lagi.`), { code: "net" });
   return j.result;
 }
 async function aksi(data, okMsg, undo) {
@@ -36,10 +39,11 @@ function live() {
   if (dbReady) return; dbReady = (async () => {
     const [{ initializeApp }, F] = await Promise.all([import("https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js"), import("https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js")]);
     const db = F.initializeFirestore(initializeApp({ apiKey: "AIzaSyCiBe6t2_26DflR3W7TbDf4HwDI5Hh0TI4", authDomain: "ai-app-builder-7bf8e.firebaseapp.com", projectId: "ai-app-builder-7bf8e" }, "petugas"), { experimentalAutoDetectLongPolling: true });
-    let unsub = null, day = "";
-    const sub = () => { const d0 = new Date(); d0.setHours(0, 0, 0, 0); if (d0.toDateString() === day) return; day = d0.toDateString(); if (unsub) unsub();
-      unsub = F.onSnapshot(F.query(F.collection(db, COL), F.where("dibuat", ">=", F.Timestamp.fromDate(d0)), F.orderBy("dibuat", "asc"), F.limit(400)), { includeMetadataChanges: true }, (snap) => {
-        S.synced = !snap.metadata.fromCache; S.list = snap.docs.map((d) => { const x = d.data({ serverTimestamps: "estimate" }); return { id: d.id, ...x, dibuat: toD(x.dibuat), siap: toD(x.siap), diubah: toD(x.diubah) }; });
+    await sinkron(); let unsub = null, day = 0;
+    const sub = () => { const d0 = awalHari(); if (+d0 === day) return; day = +d0; if (unsub) unsub();
+      // terbaru dulu (hari sangat ramai: yang terpotong batas adalah pesanan lama), lalu urutkan lagi lama → baru untuk antrean
+      unsub = F.onSnapshot(F.query(F.collection(db, COL), F.where("dibuat", ">=", F.Timestamp.fromDate(d0)), F.orderBy("dibuat", "desc"), F.limit(500)), { includeMetadataChanges: true }, (snap) => {
+        S.synced = !snap.metadata.fromCache; S.list = snap.docs.map((d) => { const x = d.data({ serverTimestamps: "estimate" }); return { id: d.id, ...x, dibuat: toD(x.dibuat), siap: toD(x.siap), diubah: toD(x.diubah) }; }).sort((a, b) => (a.dibuat || 0) - (b.dibuat || 0));
         S.loaded = true; render();
       }, (e) => { console.error(e); toast("Gagal memuat data: " + (e.code || e.message), "bad"); }); };
     sub(); setInterval(sub, 60000);

@@ -4,6 +4,7 @@
 // ?demo  = contoh data bergerak (tanpa Firestore) · ?layar = mode TV/layar besar (gelap, huruf besar)
 import { sawahArt } from "./art.js";
 import { norm, kandidat } from "./cocok.js";
+import { sinkron, awalHari, menit, jamDari as jamWib, jamKini } from "./waktu.js";
 
 const Q = new URLSearchParams(location.search), DEMO = Q.has("demo"), LAYAR = Q.has("layar");
 const COL = "sawahSenjaSiap";   // halaman ini HANYA MEMBACA. Status (siap / diambil) hanya diubah petugas lewat petugas.html
@@ -21,10 +22,10 @@ const simpanPilih = () => { try { localStorage.setItem("ssp-pilih", JSON.stringi
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const toD = (t) => (t && t.toDate ? t.toDate() : t instanceof Date ? t : t ? new Date(t) : null);
-const mnt = (d) => (d ? Math.max(0, Math.floor((Date.now() - d) / 60000)) : 0);
+const mnt = menit;   // jam server (waktu.js): perangkat layar/TV bisa salah jam
 const lalu = (d) => { const m = mnt(d); return m < 1 ? "baru saja" : m < 60 ? `${m} mnt lalu` : `${Math.floor(m / 60)} jam lalu`; };
-const jam = () => new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-const jamDari = (d) => (d ? d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "");
+const jam = jamKini;
+const jamDari = jamWib;
 const inisial = (n) => norm(n).split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
 const HUE = (n) => { let h = 0; for (const c of norm(n)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
@@ -42,10 +43,11 @@ async function live() {
     const [{ initializeApp }, F] = await Promise.all([import("https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js"), import("https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js")]);
     const app = initializeApp({ apiKey: "AIzaSyCiBe6t2_26DflR3W7TbDf4HwDI5Hh0TI4", authDomain: "ai-app-builder-7bf8e.firebaseapp.com", projectId: "ai-app-builder-7bf8e" }, "papan");
     const db = F.initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
-    let unsub = null, day = "";
+    await sinkron(); let unsub = null, day = 0;
     const sub = () => {
-      const d0 = new Date(); d0.setHours(0, 0, 0, 0); if (d0.toDateString() === day) return; day = d0.toDateString(); if (unsub) unsub();
-      unsub = F.onSnapshot(F.query(F.collection(db, COL), F.where("dibuat", ">=", F.Timestamp.fromDate(d0)), F.orderBy("dibuat", "asc"), F.limit(300)), { includeMetadataChanges: true }, (snap) => {
+      const d0 = awalHari(); if (+d0 === day) return; day = +d0; if (unsub) unsub();
+      // terbaru dulu: di hari sangat ramai yang terpotong batas adalah pesanan lama, bukan yang baru masuk
+      unsub = F.onSnapshot(F.query(F.collection(db, COL), F.where("dibuat", ">=", F.Timestamp.fromDate(d0)), F.orderBy("dibuat", "desc"), F.limit(500)), { includeMetadataChanges: true }, (snap) => {
         S.synced = !snap.metadata.fromCache; S.err = ""; setList(snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) })));
       }, (e) => { console.error(e); S.err = "Gagal memuat data. Coba muat ulang halaman."; S.loaded = true; render(); });
     };
