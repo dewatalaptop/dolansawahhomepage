@@ -129,7 +129,7 @@ function atur() {
     <label class="f"><span>PIN baru (4-6 angka)</span><input name="baru" type="password" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" required autocomplete="new-password"></label>
     <label class="f"><span>Ulangi PIN baru</span><input name="ulang" type="password" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" required autocomplete="new-password"></label>
     <div class="perr" id="pe"></div><div class="acts"><button type="button" class="btn gh" data-close>Tutup</button><button class="btn pri" id="pb">Simpan PIN</button></div></form>
-    <div class="links"><a href="./" target="_blank" rel="noopener">📱 Papan pengunjung</a><a href="./?layar" target="_blank" rel="noopener">📺 Mode layar TV</a><a href="./poster.html" target="_blank" rel="noopener" style="grid-column:1/-1">🖨️ Poster &amp; kartu meja QR (cetak)</a></div>
+    <div class="links"><a href="./" target="_blank" rel="noopener">📱 Papan pengunjung</a><a href="./tv.html" target="_blank" rel="noopener">📺 Layar TV (QR + siap diambil)</a><a href="./poster.html" target="_blank" rel="noopener" style="grid-column:1/-1">🖨️ Poster &amp; kartu meja QR (cetak)</a></div>
     <button class="btn gh wide" data-act2="keluar">Keluar dari perangkat ini</button>`);
   m.onclick = (e) => { const t = e.target.closest("button"); if (e.target === m || (t && t.hasAttribute("data-close"))) closeSheet(); else if (t && t.dataset.act2 === "keluar") keluar(); };
   m.onsubmit = async (e) => {
