@@ -12,7 +12,7 @@ if (LAYAR) document.documentElement.classList.add("layar");
 
 // pilih: id pesanan yang DIPILIH pelanggan sendiri (dicocokkan lewat menu). Hanya pesanan inilah yang memicu
 // pemberitahuan "pesananmu siap", sehingga nama kembar / mirip tidak salah memberi tahu. Berlaku untuk hari ini saja.
-const S = { list: [], all: new Map(), loaded: false, online: navigator.onLine, synced: DEMO, nama: "", pilih: [], semua: false, tambah: false, sound: false, seen: new Map(), err: "" };
+const S = { seenK: new Map(), list: [], all: new Map(), loaded: false, online: navigator.onLine, synced: DEMO, nama: "", pilih: [], semua: false, tambah: false, sound: false, seen: new Map(), err: "" };
 const hariIni = () => new Date().toDateString();
 try {
   S.nama = localStorage.getItem("ssp-nama") || ""; S.sound = localStorage.getItem("ssp-sound") === "1";
@@ -35,7 +35,9 @@ function setList(rows) {
   S.list = rows.map((r) => ({ ...r, dibuat: toD(r.dibuat), siap: toD(r.siap) }))
     .filter((r) => r.nama && (r.status === "dibuat" || r.status === "siap"));   // nama hilang hanya saat petugas menandai "diambil"
   const fresh = [];
-  for (const r of S.list) { const o = S.seen.get(r.id); if (S.loaded && r.status === "siap" && o && o !== "siap") fresh.push(r); S.seen.set(r.id, r.status); }
+  for (const r of S.list) { const o = S.seen.get(r.id), kp = S.seenK.get(r.id), ke = r.panggilKe || 1;
+    if (S.loaded && r.status === "siap" && ((o && o !== "siap") || (o === "siap" && kp && ke > kp))) fresh.push(o === "siap" ? { ...r, ulang: true } : r);   // "Panggil lagi" dari petugas
+    S.seen.set(r.id, r.status); S.seenK.set(r.id, ke); }
   S.loaded = true; render(fresh);
 }
 async function live() {
@@ -139,7 +141,7 @@ function celebrate(fresh, cands) {
   const own = fresh.find((r) => S.pilih.includes(r.id));
   if (own) {
     chime(2); if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
-    return showPop(`<div class="confetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i}"></i>`).join("")}</div><div class="big">🎉</div><h2>${esc(own.nama)}, pesananmu siap!</h2>${own.item ? `<p class="pm2">${esc(own.item)}</p>` : ""}<p>Silakan ambil di konter Sawah Senja. Petugas akan menandai pesananmu setelah diserahkan.</p><button data-close>Oke, mengerti</button>`);
+    return showPop(`<div class="confetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i}"></i>`).join("")}</div><div class="big">${own.ulang ? "📢" : "🎉"}</div><h2>${esc(own.nama)}, ${own.ulang ? "pesananmu sudah menunggu!" : "pesananmu siap!"}</h2>${own.item ? `<p class="pm2">${esc(own.item)}</p>` : ""}<p>Silakan ambil di konter Sawah Senja. Petugas akan menandai pesananmu setelah diserahkan.</p><button data-close>Oke, mengerti</button>`);
   }
   // belum memilih, tapi ada pesanan bernama sama yang baru siap: tanyakan dulu (bisa jadi milik orang lain)
   const maybe = !S.pilih.length ? fresh.find((r) => cands.some((c) => c.t === 3 && c.r.id === r.id)) : null;

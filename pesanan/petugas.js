@@ -82,9 +82,9 @@ function render() {
 function row(r, no) {
   const b = S.busy.has(r.id), k = r.status;
   const main = k === "dibuat" ? `<button class="btn go" data-st="siap" data-id="${r.id}" ${b ? "disabled" : ""}>✓ Siap</button>`
-    : k === "siap" ? `<button class="btn take" data-st="diambil" data-id="${r.id}" ${b ? "disabled" : ""}>Diambil</button>`
+    : k === "siap" ? `<button class="btn gh sm" data-panggil="${r.id}" ${b || dingin(r) ? "disabled" : ""} title="Tamu belum datang? Panggil lagi di TV">📢 Panggil lagi</button><button class="btn take" data-st="diambil" data-id="${r.id}" ${b ? "disabled" : ""}>Diambil</button>`
     : `<button class="btn gh sm" data-st="siap" data-id="${r.id}" ${b ? "disabled" : ""}>↩ Kembalikan</button>`;
-  const info = k === "dibuat" ? `#${no} · masuk ${jamDari(r.dibuat)} · <b class="${mnt(r.dibuat) >= 20 ? "late" : ""}">${lama(r.dibuat)}</b>` : k === "siap" ? `siap ${jamDari(r.siap)} · menunggu ${lama(r.siap)}` : `diambil ${jamDari(r.diubah)}`;
+  const info = k === "dibuat" ? `#${no} · masuk ${jamDari(r.dibuat)} · <b class="${mnt(r.dibuat) >= 20 ? "late" : ""}">${lama(r.dibuat)}</b>` : k === "siap" ? `siap ${jamDari(r.siap)} · menunggu ${lama(r.siap)}${(r.panggilKe || 1) > 1 ? ` · <b>dipanggil ${r.panggilKe}×</b>` : ""}` : `diambil ${jamDari(r.diubah)}`;
   return `<article class="prow ${k} ${b ? "busy" : ""}"><div class="pt"><h4>${esc(r.nama)}</h4>${r.item ? `<p>${esc(r.item)}</p>` : ""}<small>${info}</small></div>
     <div class="pa">${b ? `<span class="spin s"></span>` : ""}${main}<button class="ib dk" data-menu="${r.id}" aria-label="Pilihan lain untuk ${esc(r.nama)}">⋯</button></div></article>`;
 }
@@ -147,6 +147,9 @@ function atur() {
 }
 
 // ----- aksi -----
+// jeda 15 dtk antar-panggilan (TV butuh ±15 dtk untuk satu panggilan)
+const dingin = (r) => { const t = Math.max(r.dipanggil ? +toD(r.dipanggil) || +r.dipanggil : 0, r.siap ? +r.siap : 0); return t && Date.now() - t < 15000; };
+async function panggilLagi(r) { busy(r.id, true); await aksi({ aksi: "panggil", id: r.id }, `${r.nama} dipanggil lagi di TV`); busy(r.id, false); setTimeout(render, 15500); }
 function busy(id, on) { if (on) S.busy.add(id); else S.busy.delete(id); render(); }
 async function setStatus(r, st) {
   const from = r.status; busy(r.id, true);
@@ -170,6 +173,7 @@ app.addEventListener("click", (e) => {
   else if (d.act === "atur") atur();
   else if (d.tab) { S.tab = d.tab; render(); }
   else if (d.st) { const r = S.list.find((x) => x.id === d.id); if (r) setStatus(r, d.st); }
+  else if (d.panggil) { const r = S.list.find((x) => x.id === d.panggil); if (r) panggilLagi(r); }
   else if (d.menu) menu(d.menu);
 });
 addEventListener("keydown", (e) => {

@@ -12,7 +12,7 @@ if (!Q.has("ringan") && !Q.has("penuh")) setTimeout(() => {
   requestAnimationFrame(f);
 }, 5000);
 
-const S = { siap: [], nDibuat: 0, loaded: false, online: navigator.onLine, synced: DEMO, err: "", seen: new Map(), shown: new Set(), page: 0, sound: false, queue: [], spotOn: false, lastCount: -1 };
+const S = { seenK: new Map(), siap: [], nDibuat: 0, loaded: false, online: navigator.onLine, synced: DEMO, err: "", seen: new Map(), shown: new Set(), page: 0, sound: false, queue: [], spotOn: false, lastCount: -1 };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const toD = (t) => (t && t.toDate ? t.toDate() : t instanceof Date ? t : t ? new Date(t) : null);
@@ -79,7 +79,9 @@ function setList(rows) {
   S.siap = L.filter((r) => r.status === "siap").sort((a, b) => (b.siap || 0) - (a.siap || 0));
   S.nDibuat = L.filter((r) => r.status === "dibuat").length;
   const fresh = [];
-  for (const r of L) { const o = S.seen.get(r.id); if (S.loaded && r.status === "siap" && o !== "siap") fresh.push(r); S.seen.set(r.id, r.status); }
+  for (const r of L) { const o = S.seen.get(r.id), kp = S.seenK.get(r.id), ke = r.panggilKe || 1;
+    if (S.loaded && r.status === "siap" && (o !== "siap" || (kp && ke > kp))) fresh.push(r);   // baru siap, atau petugas menekan "Panggil lagi"
+    S.seen.set(r.id, r.status); S.seenK.set(r.id, ke); }
   S.semua = L; siapkanNama(L.filter((r) => r.status === "dibuat"));
   const first = !S.loaded; S.loaded = true;
   if (first) S.siap.forEach((r) => S.shown.add(r.id));   // saat pertama dibuka: tanpa animasi masuk beruntun
@@ -254,7 +256,7 @@ function nextSpot() {
   if (!grp.length) { S.spotOn = false; return; }
   S.spotOn = true; const sp = $("#spot"), first = grp[0];
   const cf = Array.from({ length: 46 }, (_, i) => `<i style="--x:${(i * 37) % 100};--c:${["#E8742A", "#3BA55C", "#FFC23F", "#F29A38", "#2F8F46"][i % 5]};--d:${(2.2 + (i % 7) * .25).toFixed(2)}s;--o:${((i % 9) * .12).toFixed(2)}s;--r:${(i % 2 ? 1 : -1) * (240 + i * 13)}deg"></i>`).join("");
-  sp.innerHTML = `<div class="spc"><div class="cf" aria-hidden="true">${cf}</div><div class="sfood"><img src="tv-makanan.webp" alt=""><span class="pf l">🎉</span><span class="pf r">🎉</span></div><span class="spk">✓ PESANAN SIAP DIAMBIL</span>
+  sp.innerHTML = `<div class="spc"><div class="cf" aria-hidden="true">${cf}</div><div class="sfood"><img src="tv-makanan.webp" alt=""><span class="pf l">🎉</span><span class="pf r">🎉</span></div><span class="spk">${(first.panggilKe || 1) > 1 && grp.length === 1 ? `📢 PANGGILAN KE-${first.panggilKe}` : "✓ PESANAN SIAP DIAMBIL"}</span>
     ${grp.length === 1 ? `<h2 class="${ukur(first.nama, 9, 15)}">${esc(first.nama)}</h2>${first.item ? `<p class="spm">${esc(first.item)}</p>` : ""}`
       : `<div class="more">${grp.slice(0, 8).map((r) => `<span>${esc(r.nama)}</span>`).join("")}${grp.length > 8 ? `<span>+${grp.length - 8}</span>` : ""}</div>`}
     <div class="spa">🍽️ Silakan ambil di konter</div></div>`;
