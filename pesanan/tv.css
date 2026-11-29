@@ -203,3 +203,17 @@ body.mouse { cursor: default; }
 #diag button { display: block; margin: 12px 0; height: 64px; padding: 0 30px; border: 0; border-radius: 16px; background: var(--oranye6); color: #fff; font: 800 26px var(--fb); }
 #diag button:focus { outline: 6px solid #FFE08A; }
 #diag pre { margin: 10px 0 0; white-space: pre-wrap; font: 600 18px/1.45 ui-monospace, Consolas, monospace; color: #D7EBCB; max-height: 260px; overflow: hidden; }
+
+/* kontrol musik di kepala layar (kanan, sebelum "Langsung" & jam) */
+.mctl { display: flex; align-items: center; gap: 10px; height: 64px; padding: 0 12px; border-radius: 99px; background: rgba(14, 46, 27, .82); border: 2px solid rgba(255, 199, 116, .45); box-shadow: 0 10px 26px -14px rgba(0, 0, 0, .5); }
+.mctl[hidden] { display: none; }
+.mctl .mb { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .12); color: #fff; font: 800 26px var(--fb); cursor: pointer; }
+.mctl .mb.mplay { width: 50px; height: 50px; background: var(--oranye6); font-size: 22px; }
+.mctl .mb.mplay.on { background: var(--hijau6); }
+.mctl .mb:focus { outline: 5px solid #FFE08A; outline-offset: 2px; }
+.mctl .mjudul { max-width: 250px; font: 700 18px var(--fb); color: #FFE4B8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mctl .mbar { position: relative; width: 120px; height: 10px; border-radius: 99px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+.mctl .mbar i { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; border-radius: 99px; background: linear-gradient(90deg, var(--hijau5), var(--oranye5)); transition: width .2s; }
+.mctl .mpct { min-width: 56px; font: 800 20px var(--fd); color: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+.mctl.off .mjudul, .mctl.off .mbar, .mctl.off .mpct { opacity: .6; }
+body:not(.mouse) .mctl .mb { cursor: none; }

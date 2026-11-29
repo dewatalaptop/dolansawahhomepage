@@ -223,7 +223,13 @@ function bukaKunci() { antri = media(LONCENG, "lonceng (buka kunci)"); if (acOk(
 // ?musik=0 mematikan musik · ?musik=0.2 mengatur volumenya (bawaan 0.35 dari volume panggilan).
 // daftar putar (Gemini): Amber Light on the Stalks · Lanterns in the Sawah · Sunda at Twilight · Late Light on the Rice Field
 const MUSIK = ["tv-musik-1.mp3", "tv-musik-2.mp3", "tv-musik-3.mp3", "tv-musik-4.mp3"];
-const MUSIK_VOL = Q.has("musik") ? Math.max(0, Math.min(1, +Q.get("musik") || 0)) : DEMO ? 0 : 0.35;
+// Volume musik relatif terhadap suara panggilan (panggilan = 100%). Bawaan 50%; diatur dari tombol −/+ di kepala
+// layar (langkah 10%) dan disimpan di TV. ?musik=0.3 memaksa nilai awal (sekali pakai, tidak menimpa simpanan).
+const JUDUL = ["Amber Light on the Stalks", "Lanterns in the Sawah", "Sunda at Twilight", "Late Light on the Rice Field"];
+let volM = 0.5; try { const v = localStorage.getItem("tv-musik-vol"); if (v != null && v !== "") volM = Math.max(0, Math.min(1, +v)); } catch (e) { /* abaikan */ }
+if (Q.has("musik")) volM = Math.max(0, Math.min(1, +Q.get("musik") || 0));
+const MUSIK_MATI = DEMO && !Q.has("musik");
+let mUserPause = false, tMulai = 0;
 const AUDM = mkAud(); AUDM.preload = "none"; AUDM.loop = MUSIK.length === 1;
 let mIdx = Math.floor(Math.random() * MUSIK.length), mAktif = false, mTurun = false, mFade = null;   // mulai dari lagu acak, lalu bergantian
 const musikJalan = () => mAktif && !mTurun && !AUDM.paused;
@@ -233,15 +239,37 @@ function fadeM(to, ms) {
 }
 function mainkanM() { try { const pr = AUDM.play(); if (pr && pr.catch) pr.catch((e) => { LOG("musik ditolak: " + e.name); mAktif = false; jagaVideo(); }); } catch (e) { /* abaikan */ } }
 function mulaiMusik() {
-  if (!MUSIK_VOL || mAktif) return false; mAktif = true;
-  AUDM.src = MUSIK[mIdx]; AUDM.volume = 0.02; mainkanM(); fadeM(MUSIK_VOL, 2500); LOG("musik latar diputar: " + MUSIK[mIdx]);
+  if (MUSIK_MATI || mAktif) return false; mAktif = true; mUserPause = false; tMulai = Date.now();
+  AUDM.src = MUSIK[mIdx]; AUDM.volume = 0.02; mainkanM(); fadeM(volM, 2500); LOG("musik latar diputar: " + MUSIK[mIdx]); uiMusik();
   setTimeout(() => laporStatus("status 20 dtk setelah OK"), 20000);
   return true;
 }
-AUDM.onended = () => { if (MUSIK.length > 1) { mIdx = (mIdx + 1) % MUSIK.length; AUDM.src = MUSIK[mIdx]; mainkanM(); LOG("musik berikutnya: " + MUSIK[mIdx]); } };
+AUDM.onended = () => { if (MUSIK.length > 1) { mIdx = (mIdx + 1) % MUSIK.length; AUDM.src = MUSIK[mIdx]; mainkanM(); LOG("musik berikutnya: " + MUSIK[mIdx]); uiMusik(); } };
 AUDM.onerror = () => { if (!mAktif) return; LOG("musik gagal: media " + (AUDM.error ? AUDM.error.code : "?")); mAktif = false; jagaVideo(); };
 async function musikTurun() { if (!musikJalan()) return; mTurun = true; await fadeM(0, 900); try { AUDM.pause(); } catch (e) { /* abaikan */ } }
-async function musikNaik() { if (!mAktif || !mTurun) return; mTurun = false; AUDM.volume = 0; mainkanM(); await fadeM(MUSIK_VOL, 1800); }
+async function musikNaik() { if (!mAktif || !mTurun) return; mTurun = false; if (mUserPause) return uiMusik(); AUDM.volume = 0; mainkanM(); await fadeM(volM, 1800); }
+// ----- tombol musik di kepala layar -----
+function uiMusik() {
+  const jalan = mAktif && !mUserPause, pct = Math.round(volM * 100);
+  const b = $("#mPlay"); if (!b) return;
+  b.textContent = jalan ? "⏸" : "▶"; b.classList.toggle("on", jalan);
+  $("#mPct").textContent = pct + "%"; $("#mBar").style.width = pct + "%";
+  $("#mJudul").textContent = "🎵 " + (mAktif ? JUDUL[mIdx] || "Musik" : "Musik");
+  $("#mctl").classList.toggle("off", !jalan);
+}
+function aturVol(d) {
+  volM = Math.max(0, Math.min(1, Math.round((volM + d) * 10) / 10));
+  try { localStorage.setItem("tv-musik-vol", String(volM)); } catch (e) { /* abaikan */ }
+  if (musikJalan()) { clearInterval(mFade); try { AUDM.volume = volM; } catch (e) { /* abaikan */ } }
+  LOG(`volume musik ${Math.round(volM * 100)}%`); uiMusik();
+}
+function tombolPlay() {
+  if (!mAktif) { mulaiMusik(); return; }                  // belum pernah diputar: mulai (di dalam sentuhan)
+  if (Date.now() - tMulai < 900) return;                   // OK yang sama baru saja memulai musik lewat aktifkan()
+  if (mUserPause) { mUserPause = false; if (!mTurun) { AUDM.volume = 0; mainkanM(); fadeM(volM, 900); } LOG("musik diputar lagi"); }
+  else { mUserPause = true; fadeM(0, 400).then(() => { if (mUserPause) try { AUDM.pause(); } catch (e) { /* abaikan */ } }); LOG("musik dijeda"); }
+  uiMusik();
+}
 // bungkus bunyi apa pun: musik mengecil dulu, lalu kembali naik setelah selesai
 const denganMusik = (fn) => async () => { await musikTurun(); try { await fn(); } finally { await musikNaik(); } };
 // panggilan: lonceng → panggilan nama; resolve saat selesai
@@ -321,7 +349,15 @@ function aktifkan() {
   const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
   wake();
 }
-addEventListener("pointerdown", aktifkan); addEventListener("keydown", (e) => { if (["Enter", " ", "OK", "Select"].includes(e.key) || e.keyCode === 13) aktifkan(); });
+addEventListener("pointerdown", aktifkan);
+{ const g = $("#mctl");
+  if (g) {
+    $("#mPlay").addEventListener("click", tombolPlay); $("#mMin").addEventListener("click", () => aturVol(-0.1)); $("#mPlus").addEventListener("click", () => aturVol(0.1));
+    g.addEventListener("keydown", (e) => { const bs = [...g.querySelectorAll("button")], i = bs.indexOf(document.activeElement); if (i < 0) return;
+      if (e.key === "ArrowRight") { bs[(i + 1) % bs.length].focus(); e.preventDefault(); } else if (e.key === "ArrowLeft") { bs[(i + bs.length - 1) % bs.length].focus(); e.preventDefault(); } });
+    if (MUSIK_MATI) g.hidden = true;
+    uiMusik();
+  } } addEventListener("keydown", (e) => { if (["Enter", " ", "OK", "Select"].includes(e.key) || e.keyCode === 13) aktifkan(); });
 // petunjuk "ketuk layar" tetap tampil sampai disentuh: tanpa itu TV tidak boleh bersuara (panggilan nama tidak terdengar)
 let mt = null; addEventListener("mousemove", () => { document.body.classList.add("mouse"); clearTimeout(mt); mt = setTimeout(() => document.body.classList.remove("mouse"), 3000); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
