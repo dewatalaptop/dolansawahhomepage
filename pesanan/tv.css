@@ -13,6 +13,11 @@ body.mouse { cursor: default; }
 /* ---------- latar animasi (SVG dibuat di tv.js) ---------- */
 .scene, .scene svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .scene * { transform-box: fill-box; }
+.bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+@keyframes zoomlatar { from { transform: scale(1); } to { transform: scale(1.07); } }
+.sweep { animation: sapu 16s linear infinite; }
+@keyframes sapu { 0% { transform: translateX(0); } 70%, 100% { transform: translateX(2700px); } }
+.scene { background: linear-gradient(#C8521F, #FFA94E 45%, #4E963C 60%, #2A6A2C); }
 .rays { transform-origin: 50% 50%; animation: putar 140s linear infinite; }
 .glow { transform-origin: 50% 50%; animation: denyut 6s ease-in-out infinite; }
 .cloud { animation: awan var(--d) linear infinite; animation-delay: var(--o); }
@@ -33,7 +38,7 @@ body.mouse { cursor: default; }
 @keyframes kunang { 0% { opacity: 0; transform: translate(0, 0); } 20% { opacity: 1; } 80% { opacity: .9; } 100% { opacity: 0; transform: translate(var(--x), -140px); } }
 @keyframes kelip { from { opacity: .45; } to { opacity: 1; } }
 @keyframes asap { 0% { opacity: 0; transform: translateY(0) scale(.6); } 25% { opacity: .55; } 100% { opacity: 0; transform: translateY(-120px) scale(1.6); } }
-.ringan .scene * { animation: none !important; }
+.ringan .scene *, .ringan .bgimg { animation: none !important; }
 .ringan .fly, .ringan .smoke { display: none; }
 
 /* ---------- kepala ---------- */
@@ -54,7 +59,7 @@ body.mouse { cursor: default; }
 /* ---------- kiri: QR ---------- */
 .left { position: absolute; left: 56px; top: 166px; width: 704px; height: 790px; display: flex; flex-direction: column; align-items: center; z-index: 2; text-align: center; }
 .kick { display: inline-block; padding: 10px 24px; border-radius: 99px; background: var(--hijau7); color: #fff; font: 800 22px var(--fb); letter-spacing: .1em; box-shadow: 0 8px 22px -10px rgba(0, 0, 0, .5); }
-.left h1 { margin: 16px 0 0; font: 800 58px/1.04 var(--fd); letter-spacing: -.025em; text-shadow: 0 4px 22px rgba(110, 30, 0, .55), 0 1px 0 rgba(110, 30, 0, .3); }
+.left h1 { margin: 16px 0 0; padding: 14px 26px 18px; border-radius: 32px; background: rgba(14, 46, 27, .72); box-shadow: 0 16px 40px -18px rgba(0, 0, 0, .6); font: 800 56px/1.04 var(--fd); letter-spacing: -.025em; text-shadow: 0 3px 12px rgba(0, 0, 0, .35); }
 .left h1 em { font-style: normal; color: #FFF1C9; background: linear-gradient(transparent 62%, rgba(232, 116, 42, .85) 62%); padding: 0 6px; }
 .qrwrap { position: relative; margin-top: 26px; width: 430px; height: 430px; }
 .ring { position: absolute; inset: -26px; border-radius: 58px; border: 5px solid rgba(255, 241, 201, .9); animation: cincin 2.8s ease-out infinite; }
@@ -122,7 +127,10 @@ body.mouse { cursor: default; }
 .dots i { width: 14px; height: 14px; border-radius: 99px; background: rgba(255, 255, 255, .28); transition: width .4s, background .4s; }
 .dots i.on { width: 42px; background: var(--oranye5); }
 .empty { flex: 1; display: grid; place-items: center; align-content: center; gap: 10px; text-align: center; padding: 0 80px 30px; }
-.empty .ill { position: relative; width: 300px; height: 230px; }
+.empty .ill { position: relative; width: 420px; height: 300px; }
+.empty .dish { position: absolute; left: 0; bottom: 0; width: 420px; filter: drop-shadow(0 26px 30px rgba(0, 0, 0, .45)); animation: apung 4s ease-in-out infinite; }
+@keyframes apung { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-14px) rotate(1.5deg); } }
+.empty .steam { z-index: 1; top: -10px; }
 .empty b { font: 800 46px var(--fd); }
 .empty span { font: 700 26px/1.4 var(--fb); color: #D7EBCB; max-width: 760px; }
 .boot { margin: auto; display: grid; justify-items: center; gap: 18px; font: 700 28px var(--fb); }
@@ -169,7 +177,11 @@ body.mouse { cursor: default; }
 .spc .more span { padding: 12px 26px; border-radius: 20px; background: #fff; border: 3px solid var(--hijau5); font: 800 44px var(--fd); color: var(--hijau7); }
 .cf i { position: absolute; top: -30px; left: calc(var(--x) * 1%); width: 18px; height: 30px; border-radius: 5px; background: var(--c); animation: jatuh var(--d) cubic-bezier(.3, .2, .6, 1) var(--o) both; }
 @keyframes jatuh { from { transform: translateY(0) rotate(0); opacity: 1; } to { transform: translateY(820px) rotate(var(--r)); opacity: .2; } }
-.spc .big { font-size: 96px; line-height: 1; margin-bottom: 8px; display: inline-block; animation: goyang2 .7s ease-in-out infinite alternate; }
+.sfood { position: relative; width: 380px; margin: -10px auto 6px; }
+.sfood img { display: block; width: 100%; filter: drop-shadow(0 22px 24px rgba(60, 30, 0, .35)); animation: hidang .9s cubic-bezier(.2, 1.6, .4, 1) both, apung 3s ease-in-out .9s infinite; }
+@keyframes hidang { from { opacity: 0; transform: scale(.3) rotate(-20deg); } }
+.pf { position: absolute; top: 20px; font-size: 76px; animation: goyang2 .7s ease-in-out infinite alternate; }
+.pf.l { left: -90px; } .pf.r { right: -90px; animation-delay: .35s; }
 @keyframes goyang2 { from { transform: rotate(-10deg) scale(1); } to { transform: rotate(10deg) scale(1.08); } }
 
 .tap { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 9; padding: 12px 26px; border-radius: 99px; background: rgba(14, 46, 27, .92); border: 2px solid var(--oranye5); font: 700 20px var(--fb); white-space: nowrap; color: #fff; transition: opacity .5s; }

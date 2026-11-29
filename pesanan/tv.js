@@ -20,61 +20,33 @@ const ukur = (n, a, b) => (n.length > b ? "l2" : n.length > a ? "l1" : "");
 const fit = () => document.documentElement.style.setProperty("--s", Math.min(innerWidth / 1920, innerHeight / 1080));
 addEventListener("resize", fit); fit();
 
-// ---------- latar: sawah senja beranimasi (SVG) ----------
+// ---------- latar: ilustrasi sawah senja (dibuat di Gemini) + lapisan animasi SVG ----------
+// tv-latar.webp 1920×1080: matahari di (372, 326) r≈170. Di atasnya: sinar berputar, cahaya berdenyut, awan, burung,
+// kilau angin menyapu sawah, kunang-kunang, lampu gantung.
 function scene() {
   let r = 7; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);   // acak tetap agar tampilan konsisten
-  const W = 1920, sunX = 408, sunY = 600;
-  const cloud = (y, s, d, o, op) => `<g class="cloud" style="--d:${d}s;--o:${o}s"><g transform="translate(0 ${y}) scale(${s})" fill="#FFF4E0" opacity="${op}"><ellipse cx="120" cy="40" rx="120" ry="34"/><ellipse cx="70" cy="22" rx="60" ry="40"/><ellipse cx="150" cy="10" rx="72" ry="50"/><ellipse cx="220" cy="34" rx="70" ry="34"/></g></g>`;
-  const terr = ["#A6D468", "#86C255", "#66AC46", "#4D963C", "#3A8033", "#2A6A2C"];
-  let land = "";
-  terr.forEach((c, i) => {
-    const y0 = 640 + i * 78, A = 14 + i * 3, P = 210 + i * 40, ph = i * 1.7, pts = [];
-    for (let x = 0; x <= W; x += 40) pts.push(`${x} ${(y0 + A * Math.sin(x / P + ph) + (x / W) * (i % 2 ? 18 : -18)).toFixed(1)}`);
-    land += `<path d="M${pts.join(" L")} L${W} 1080 L0 1080Z" fill="${c}"/><path class="shim" d="M${pts.join(" L")}" fill="none" stroke="#FFE7B0" stroke-width="${3 + i * .6}" stroke-linecap="round" opacity="${.7 - i * .07}" style="animation-delay:${-i * 1.3}s"/>`;
-    // barisan bibit padi di tiap petak
-    for (let x = 20 + (i % 2) * 30; x < W; x += 60 - i * 4) { const y = y0 + A * Math.sin(x / P + ph) + (x / W) * (i % 2 ? 18 : -18) + 22 + i * 3; land += `<path d="M${x} ${y.toFixed(0)} l-4 -${8 + i * 2} M${x} ${y.toFixed(0)} l0 -${10 + i * 2} M${x} ${y.toFixed(0)} l4 -${8 + i * 2}" stroke="${i < 2 ? "#5E9E3A" : "#24572A"}" stroke-width="${2 + i * .4}" stroke-linecap="round" opacity=".55"/>`; }
-  });
-  let rays = ""; for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2, b = a + 0.07; rays += `<path d="M0 0 L${(Math.cos(a) * 1100).toFixed(0)} ${(Math.sin(a) * 1100).toFixed(0)} L${(Math.cos(b) * 1100).toFixed(0)} ${(Math.sin(b) * 1100).toFixed(0)}Z"/>`; }
-  let clumps = "";
-  for (let k = 0; k < 26; k++) {
-    const x = k * 76 + rnd() * 30, base = 1080, d = (2.6 + rnd() * 1.8).toFixed(2), o = (-rnd() * 3).toFixed(2); let g = "";
-    for (let j = 0; j < 5; j++) {
-      const sx = x + j * 9 - 18, h = 110 + rnd() * 90, lean = (j - 2) * 12 + (rnd() - .5) * 14, tx = sx + lean, ty = base - h;
-      g += `<path d="M${sx.toFixed(0)} ${base} Q${(sx + lean * .3).toFixed(0)} ${(base - h * .55).toFixed(0)} ${tx.toFixed(0)} ${ty.toFixed(0)}" stroke="${j % 2 ? "#2E6B2B" : "#3F8A35"}" stroke-width="5" fill="none" stroke-linecap="round"/>`;
-      if (j % 2 === 0) { const dir = lean >= 0 ? 1 : -1; for (let q = 0; q < 5; q++) g += `<ellipse cx="${(tx + dir * (6 + q * 7)).toFixed(0)}" cy="${(ty + 6 + q * 9).toFixed(0)}" rx="6" ry="3.6" fill="${q % 2 ? "#E9B949" : "#F2C95A"}" transform="rotate(${dir * 55} ${(tx + dir * (6 + q * 7)).toFixed(0)} ${(ty + 6 + q * 9).toFixed(0)})"/>`; }
-      else g += `<path d="M${tx.toFixed(0)} ${ty.toFixed(0)} q${lean > 0 ? 30 : -30} 10 ${lean > 0 ? 44 : -44} 40" stroke="#4E9A3B" stroke-width="4" fill="none" stroke-linecap="round"/>`;
-    }
-    clumps += `<g class="clump" style="--d:${d}s;--o:${o}s">${g}</g>`;
-  }
-  let flies = ""; for (let k = 0; k < 20; k++) flies += `<circle class="fly" cx="${(rnd() * W).toFixed(0)}" cy="${(760 + rnd() * 260).toFixed(0)}" r="${(9 + rnd() * 9).toFixed(0)}" fill="url(#tvFly)" style="--d:${(6 + rnd() * 6).toFixed(1)}s;--o:${(-rnd() * 10).toFixed(1)}s;--x:${((rnd() - .5) * 120).toFixed(0)}px"/>`;
-  // lampu gantung di atas
-  let bulbs = "", wire = "M-20 6"; const seg = 4;
-  for (let s = 0; s < seg; s++) { const x0 = -20 + s * 490, x1 = x0 + 490; wire += ` Q${x0 + 245} 70 ${x1} 6`; for (let k = 1; k < 8; k++) { const t = k / 8, x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * (x0 + 245) + t * t * x1, y = (1 - t) * (1 - t) * 6 + 2 * (1 - t) * t * 70 + t * t * 6; bulbs += `<g class="bulb" style="--o:${(-rnd() * 2.4).toFixed(2)}s"><circle cx="${x.toFixed(0)}" cy="${(y + 14).toFixed(0)}" r="16" fill="url(#tvBulb)"/><circle cx="${x.toFixed(0)}" cy="${(y + 12).toFixed(0)}" r="6.5" fill="${k % 3 === 0 ? "#9EF08A" : "#FFE38A"}"/></g>`; } }
-  // saung kecil + asap sate di kanan (terlihat di sela panel)
-  const saung = `<g transform="translate(1600 568)"><path d="M-70 40 L0 -20 L70 40Z" fill="#7A3E1E"/><path d="M-60 40 L0 -8 L60 40Z" fill="#9C5428"/><rect x="-46" y="40" width="8" height="54" fill="#5B2E14"/><rect x="38" y="40" width="8" height="54" fill="#5B2E14"/><rect x="-50" y="70" width="100" height="8" fill="#6E3818"/><circle cx="-20" cy="56" r="7" fill="#FFD27A"/><circle cx="20" cy="56" r="7" fill="#FFD27A"/></g>
-    ${[0, 1.6, 3.2].map((o, i) => `<circle class="smoke" cx="${1590 + i * 16}" cy="560" r="16" fill="#FFF4E0" style="--o:${-o}s"/>`).join("")}`;
-  return `<svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice"><defs>
-    <linearGradient id="tvSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B9441D"/><stop offset=".3" stop-color="#E8702C"/><stop offset=".52" stop-color="#FFA94E"/><stop offset=".66" stop-color="#FFD594"/></linearGradient>
-    <radialGradient id="tvSun"><stop offset="0" stop-color="#FFFDF0"/><stop offset=".6" stop-color="#FFE9A8"/><stop offset="1" stop-color="#FFC45E"/></radialGradient>
-    <radialGradient id="tvGlow"><stop offset="0" stop-color="#FFF6D2" stop-opacity=".95"/><stop offset=".35" stop-color="#FFDB8A" stop-opacity=".55"/><stop offset="1" stop-color="#FFB255" stop-opacity="0"/></radialGradient>
+  const W = 1920, sunX = 372, sunY = 326;
+  const cloud = (y, s, d, o, op) => `<g class="cloud" style="--d:${d}s;--o:${o}s"><g transform="translate(0 ${y}) scale(${s})" fill="#FFE9C9" opacity="${op}"><ellipse cx="120" cy="40" rx="120" ry="30"/><ellipse cx="70" cy="24" rx="60" ry="34"/><ellipse cx="150" cy="14" rx="72" ry="42"/><ellipse cx="220" cy="34" rx="70" ry="30"/></g></g>`;
+  let rays = ""; for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2, b = a + 0.06; rays += `<path d="M0 0 L${(Math.cos(a) * 1300).toFixed(0)} ${(Math.sin(a) * 1300).toFixed(0)} L${(Math.cos(b) * 1300).toFixed(0)} ${(Math.sin(b) * 1300).toFixed(0)}Z"/>`; }
+  let flies = ""; for (let k = 0; k < 22; k++) flies += `<circle class="fly" cx="${(rnd() * W).toFixed(0)}" cy="${(640 + rnd() * 380).toFixed(0)}" r="${(9 + rnd() * 9).toFixed(0)}" fill="url(#tvFly)" style="--d:${(6 + rnd() * 6).toFixed(1)}s;--o:${(-rnd() * 10).toFixed(1)}s;--x:${((rnd() - .5) * 120).toFixed(0)}px"/>`;
+  let bulbs = "", wire = "M-20 6";
+  for (let s = 0; s < 4; s++) { const x0 = -20 + s * 490, x1 = x0 + 490; wire += ` Q${x0 + 245} 70 ${x1} 6`; for (let k = 1; k < 8; k++) { const t = k / 8, x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * (x0 + 245) + t * t * x1, y = (1 - t) * (1 - t) * 6 + 2 * (1 - t) * t * 70 + t * t * 6; bulbs += `<g class="bulb" style="--o:${(-rnd() * 2.4).toFixed(2)}s"><circle cx="${x.toFixed(0)}" cy="${(y + 14).toFixed(0)}" r="16" fill="url(#tvBulb)"/><circle cx="${x.toFixed(0)}" cy="${(y + 12).toFixed(0)}" r="6.5" fill="${k % 3 === 0 ? "#9EF08A" : "#FFE38A"}"/></g>`; } }
+  return `<img class="bgimg" src="tv-latar.webp" alt="" decoding="async">
+  <svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice"><defs>
+    <radialGradient id="tvGlow"><stop offset="0" stop-color="#FFF6D2" stop-opacity=".7"/><stop offset=".35" stop-color="#FFDB8A" stop-opacity=".3"/><stop offset="1" stop-color="#FFB255" stop-opacity="0"/></radialGradient>
     <radialGradient id="tvFly"><stop offset="0" stop-color="#FFFBD8"/><stop offset=".3" stop-color="#FFE873" stop-opacity=".85"/><stop offset="1" stop-color="#FFD23F" stop-opacity="0"/></radialGradient>
     <radialGradient id="tvBulb"><stop offset="0" stop-color="#FFF3B0" stop-opacity=".9"/><stop offset="1" stop-color="#FFC45E" stop-opacity="0"/></radialGradient>
-    <linearGradient id="tvVig" x1="0" y1="0" x2="0" y2="1"><stop offset=".72" stop-color="#0B2A17" stop-opacity="0"/><stop offset="1" stop-color="#0B2A17" stop-opacity=".5"/></linearGradient>
+    <linearGradient id="tvSweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFF4C8" stop-opacity="0"/><stop offset=".5" stop-color="#FFF4C8" stop-opacity=".22"/><stop offset="1" stop-color="#FFF4C8" stop-opacity="0"/></linearGradient>
+    <linearGradient id="tvVig" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5A1E08" stop-opacity=".35"/><stop offset=".18" stop-color="#5A1E08" stop-opacity="0"/><stop offset=".78" stop-color="#0B2A17" stop-opacity="0"/><stop offset="1" stop-color="#0B2A17" stop-opacity=".45"/></linearGradient>
   </defs>
-  <rect width="1920" height="1080" fill="url(#tvSky)"/>
-  <g transform="translate(${sunX} ${sunY})"><g class="rays" fill="#FFF3CF" opacity=".16">${rays}</g></g>
-  <circle class="glow" cx="${sunX}" cy="${sunY}" r="460" fill="url(#tvGlow)"/>
-  <circle cx="${sunX}" cy="${sunY}" r="170" fill="url(#tvSun)"/>
-  ${cloud(150, 1.1, 150, -20, .75)}${cloud(250, .8, 120, -70, .6)}${cloud(110, .6, 100, -45, .55)}${cloud(320, 1.3, 180, -130, .5)}
-  <g class="flock" style="--o:-8s">${[0, 1, 2, 3].map((k) => `<path class="bird" style="animation-delay:${k * .12}s" d="M${k * 46} ${(k % 2) * 18} q12 -12 24 0 q12 -12 24 0" stroke="#6E2A10" stroke-width="4" fill="none" stroke-linecap="round" transform="translate(0 200)"/>`).join("")}</g>
-  <path d="M760 650 L1130 470 Q1180 446 1230 470 L1620 650Z" fill="#A24E28" opacity=".5"/>
-  <path d="M1100 650 Q1350 560 1600 610 T1920 600 L1920 680 L1100 680Z" fill="#7E9E48" opacity=".75"/>
-  <path d="M0 660 Q240 590 520 640 T980 650 L980 700 L0 700Z" fill="#94BE58"/>
-  ${saung}
-  ${land}
+  <g transform="translate(${sunX} ${sunY})"><g class="rays" fill="#FFF3CF" opacity=".13">${rays}</g></g>
+  <circle class="glow" cx="${sunX}" cy="${sunY}" r="420" fill="url(#tvGlow)"/>
+  ${cloud(120, 1.1, 150, -20, .55)}${cloud(230, .8, 120, -70, .45)}${cloud(80, .6, 100, -45, .45)}${cloud(300, 1.3, 180, -130, .35)}
+  <g class="flock" style="--o:-8s">${[0, 1, 2, 3].map((k) => `<path class="bird" style="animation-delay:${k * .12}s" d="M${k * 46} ${(k % 2) * 18} q12 -12 24 0 q12 -12 24 0" stroke="#5E220C" stroke-width="4" fill="none" stroke-linecap="round" transform="translate(0 200)"/>`).join("")}</g>
+  <g class="flock" style="--o:-30s">${[0, 1, 2].map((k) => `<path class="bird" style="animation-delay:${k * .15}s" d="M${k * 38} ${(k % 2) * 14} q10 -10 20 0 q10 -10 20 0" stroke="#5E220C" stroke-width="3.5" fill="none" stroke-linecap="round" transform="translate(0 120)"/>`).join("")}</g>
+  <rect class="sweep" x="-700" y="480" width="700" height="600" fill="url(#tvSweep)"/>
   <rect width="1920" height="1080" fill="url(#tvVig)"/>
   ${flies}
-  ${clumps}
   <path d="${wire}" stroke="#3B2414" stroke-width="3" fill="none"/>${bulbs}
   </svg>`;
 }
@@ -137,7 +109,7 @@ function render() {
   const vis = S.siap.slice(S.page * PER, S.page * PER + PER), one = n <= 4;
   const cook = `<span class="cook"><span class="pan">🍳<i></i><i></i><i></i></span>Sedang dimasak <b>${S.nDibuat}</b></span>`;
   let body;
-  if (!n) body = `<div class="empty"><div class="ill"><div class="steam"><i></i><i></i><i></i></div><div class="wok"><div class="food"><i></i><i></i><i></i><i></i></div></div><div class="fire"><i></i><i></i><i></i></div></div>
+  if (!n) body = `<div class="empty"><div class="ill"><div class="steam"><i></i><i></i><i></i></div><img class="dish" src="tv-makanan.webp" alt=""></div>
       <b>${S.nDibuat ? "Dapur sedang memasak…" : "Selamat datang di Sawah Senja"}</b>
       <span>${S.nDibuat ? `Ada <b>${S.nDibuat} pesanan</b> sedang disiapkan. Nama pemesan akan muncul di sini saat pesanan siap diambil.` : "Pesanan yang sudah siap akan tampil di sini. Scan QR di kiri untuk memantau pesananmu dari HP."}</span></div>`;
   else {
@@ -168,7 +140,7 @@ function nextSpot() {
   const grp = S.queue.shift(); if (!grp) { S.spotOn = false; return; }
   S.spotOn = true; const sp = $("#spot"), first = grp[0];
   const cf = Array.from({ length: 46 }, (_, i) => `<i style="--x:${(i * 37) % 100};--c:${["#E8742A", "#3BA55C", "#FFC23F", "#F29A38", "#2F8F46"][i % 5]};--d:${(2.2 + (i % 7) * .25).toFixed(2)}s;--o:${((i % 9) * .12).toFixed(2)}s;--r:${(i % 2 ? 1 : -1) * (240 + i * 13)}deg"></i>`).join("");
-  sp.innerHTML = `<div class="spc"><div class="cf" aria-hidden="true">${cf}</div><div class="big">🎉</div><br><span class="spk">✓ PESANAN SIAP DIAMBIL</span>
+  sp.innerHTML = `<div class="spc"><div class="cf" aria-hidden="true">${cf}</div><div class="sfood"><img src="tv-makanan.webp" alt=""><span class="pf l">🎉</span><span class="pf r">🎉</span></div><span class="spk">✓ PESANAN SIAP DIAMBIL</span>
     ${grp.length === 1 ? `<h2 class="${ukur(first.nama, 9, 15)}">${esc(first.nama)}</h2>${first.item ? `<p class="spm">${esc(first.item)}</p>` : ""}`
       : `<div class="more">${grp.slice(0, 8).map((r) => `<span>${esc(r.nama)}</span>`).join("")}${grp.length > 8 ? `<span>+${grp.length - 8}</span>` : ""}</div>`}
     <div class="spa">🍽️ Silakan ambil di konter</div></div>`;
