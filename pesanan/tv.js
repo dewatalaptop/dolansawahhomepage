@@ -80,6 +80,7 @@ function setList(rows) {
   S.nDibuat = L.filter((r) => r.status === "dibuat").length;
   const fresh = [];
   for (const r of L) { const o = S.seen.get(r.id); if (S.loaded && r.status === "siap" && o !== "siap") fresh.push(r); S.seen.set(r.id, r.status); }
+  S.semua = L; siapkanNama(L.filter((r) => r.status === "dibuat"));
   const first = !S.loaded; S.loaded = true;
   if (first) S.siap.forEach((r) => S.shown.add(r.id));   // saat pertama dibuka: tanpa animasi masuk beruntun
   render(); if (fresh.length) sorot(fresh);
@@ -159,17 +160,19 @@ function LOG(m) { LOGS.push(new Date().toLocaleTimeString("id-ID") + "  " + m); 
 const urlPanggil = (ids, fmt, tes) => `${FN_PANGGIL}?${tes ? "tes=1" : "ids=" + ids.map(encodeURIComponent).join(",")}${fmt === "mp3" ? "&fmt=mp3" : ""}${COL.includes("Uji") ? "&uji=1" : ""}`;
 let CARA = null; try { CARA = localStorage.getItem("tv-suara-cara"); } catch (e) { /* abaikan */ }
 const ingatCara = (c) => { if (CARA === c) return; CARA = c; try { localStorage.setItem("tv-suara-cara", c); } catch (e) { /* abaikan */ } LOG("cara suara yang berhasil: " + c); };
-const AUD = document.createElement("audio"); AUD.preload = "auto"; AUD.setAttribute("playsinline", ""); document.body.appendChild(AUD);
+const mkAud = () => { const a = document.createElement("audio"); a.preload = "auto"; a.setAttribute("playsinline", ""); document.body.appendChild(a); return a; };
+const AUD = mkAud(), AUD2 = mkAud();   // AUD: lonceng · AUD2: panggilan (diunduh lebih dulu selagi lonceng berbunyi)
 let antri = Promise.resolve();
 // putar alamat lewat <audio> → "ok" | "media N" | "ditolak …" | "waktu"
-function media(src, label) {
+function media(src, label, el = AUD) {
   return new Promise((res) => {
     // LG webOS: video logo (pencegah screen saver) bisa "memegang" jalur suara → jeda selama berbunyi
     const v = $("#jaga"); if (v && !TANPA_JEDA) v.pause(); BUNYI++;
     let done = false; const fin = (r) => { if (done) return; done = true; BUNYI--; if (v) jagaVideo(); LOG(`${label}: ${r === "ok" ? "selesai diputar ✓" : r}`); res(r); };
-    AUD.onended = () => fin("ok"); AUD.onerror = () => fin("media " + (AUD.error ? AUD.error.code : "?"));
-    AUD.src = src; AUD.volume = 1; AUD.muted = false; setTimeout(() => fin("waktu"), 30000);
-    try { const pr = AUD.play(); if (pr && pr.catch) pr.catch((e) => fin("ditolak " + e.name)); } catch (e) { fin("galat " + e.message); }
+    el.onended = () => fin("ok"); el.onerror = () => fin("media " + (el.error ? el.error.code : "?"));
+    if (el.dataset.src !== src) { el.dataset.src = src; el.src = src; } else { try { el.currentTime = 0; } catch (e) { /* abaikan */ } }   // sudah diunduh lebih dulu → langsung putar
+    el.volume = 1; el.muted = false; setTimeout(() => fin("waktu"), 30000);
+    try { const pr = el.play(); if (pr && pr.catch) pr.catch((e) => fin("ditolak " + e.name)); } catch (e) { fin("galat " + e.message); }
   });
 }
 // cadangan: unduh lalu putar lewat Web Audio (video logo dijeda selama berbunyi)
@@ -190,7 +193,7 @@ async function webaudio(src, label) {
 }
 // putar satu berkas dengan cara yang diingat; bila gagal, coba cara berikutnya
 async function putarBerkas(srcWav, srcMp3, label) {
-  const cara = [["media-wav", () => media(srcWav, label + " (wav)")], ["media-mp3", () => media(srcMp3, label + " (mp3)")], ["webaudio", () => webaudio(srcMp3, label)]];
+  const cara = [["media-wav", () => media(srcWav, label + " (wav)", AUD2)], ["media-mp3", () => media(srcMp3, label + " (mp3)", AUD2)], ["webaudio", () => webaudio(srcMp3, label)]];
   if (CARA) cara.sort((x, y) => (y[0] === CARA) - (x[0] === CARA));
   for (const [k, f] of cara) { const r = await f(); if (r === "ok") { ingatCara(k); return true; } if (/^ditolak/.test(r)) return false; }
   return false;
@@ -204,10 +207,24 @@ function bukaKunci() { antri = media(LONCENG, "lonceng (buka kunci)"); if (acOk(
 // panggilan: lonceng → panggilan nama; resolve saat selesai
 function panggil(grp) {
   if (!S.sound || DEMO) return Promise.resolve();
-  const ids = grp.slice(0, 6).map((r) => r.id); LOG(`panggil ${grp.map((r) => r.nama).join(", ")}`);
-  fetch(urlPanggil(ids, CARA === "media-wav" || !CARA ? "wav" : "mp3")).catch(() => {});   // pemanasan server sambil lonceng berbunyi
-  return putar(async () => { await lonceng("lonceng"); await putarBerkas(urlPanggil(ids, "wav"), urlPanggil(ids, "mp3"), "panggilan"); });
+  const ids = grp.slice(0, 6).map((r) => r.id); LOG(`panggil ${ids.length} pesanan`);
+  // mulai unduh berkas panggilan SEKARANG (sekali saja) ke AUD2, selagi lonceng berbunyi di AUD
+  const wav = urlPanggil(ids, "wav"), mp3 = urlPanggil(ids, "mp3"), dulu = CARA === "media-mp3" || CARA === "webaudio" ? mp3 : wav;
+  if (CARA !== "webaudio") { AUD2.dataset.src = dulu; AUD2.src = dulu; try { AUD2.load(); } catch (e) { /* abaikan */ } }
+  return putar(async () => { await lonceng("lonceng"); await putarBerkas(wav, mp3, "panggilan"); });
 }
+// Siapkan suara nama SEBELUM pesanan siap: begitu kasir memasukkan pesanan, server membuat & menyimpan klip namanya,
+// jadi saat petugas menekan Siap panggilan langsung tersedia. Plus "pancingan" tiap 4 menit agar server tidak tidur.
+const disiapkan = new Set(); let tSiapkan = null, antreSiapkan = [];
+const fmtSiapkan = () => (CARA === "media-mp3" || CARA === "webaudio" ? "&fmt=mp3" : "");
+function siapkanNama(rows) {
+  if (!S.sound || DEMO) return;
+  for (const r of rows) if (!disiapkan.has(r.id)) { disiapkan.add(r.id); antreSiapkan.push(r.id); }
+  if (!antreSiapkan.length || tSiapkan) return;
+  tSiapkan = setTimeout(() => { tSiapkan = null; while (antreSiapkan.length) { const ids = antreSiapkan.splice(0, 6);
+    fetch(`${FN_PANGGIL}?siapkan=1&ids=${ids.map(encodeURIComponent).join(",")}${fmtSiapkan()}${COL.includes("Uji") ? "&uji=1" : ""}`).catch(() => ids.forEach((id) => disiapkan.delete(id))); } }, 1200);
+}
+setInterval(() => { if (S.sound && !DEMO) fetch(`${FN_PANGGIL}?siapkan=1${fmtSiapkan()}`).catch(() => {}); }, 4 * 60000);
 function sorot(fresh) { S.queue.push(fresh); if (!S.spotOn) nextSpot(); }
 // ---------- ?tes: panel uji suara di layar TV ----------
 function diag() {
@@ -256,7 +273,7 @@ jagaVideo(); setInterval(jagaVideo, 20000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") jagaVideo(); });
 function aktifkan() {
   jagaVideo();
-  if (!S.sound) { S.sound = true; LOG("suara diaktifkan (sentuhan/OK)"); bukaKunci(); }
+  if (!S.sound) { S.sound = true; LOG("suara diaktifkan (sentuhan/OK)"); bukaKunci(); siapkanNama((S.semua || []).filter((r) => r.status === "dibuat")); fetch(`${FN_PANGGIL}?siapkan=1${fmtSiapkan()}`).catch(() => {}); }
   $("#tap").classList.add("gone");
   const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
   wake();
