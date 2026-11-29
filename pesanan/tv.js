@@ -169,7 +169,13 @@ function chime(n) {
 
 // ---------- TV: suara, layar penuh, layar tetap menyala, kursor tersembunyi ----------
 let wl = null; async function wake() { try { if ("wakeLock" in navigator && !wl) { wl = await navigator.wakeLock.request("screen"); wl.addEventListener("release", () => { wl = null; }); } } catch (e) { /* abaikan */ } }
+// Cegah screen saver / layar mati: (1) Wake Lock bila didukung, (2) video bisu berulang di logo — smart TV seperti
+// LG webOS menganggap ada video diputar sehingga screen saver tidak muncul. Dijaga tetap berputar setiap 20 detik.
+function jagaVideo() { const v = $("#jaga"); if (!v) return; v.muted = true; v.loop = true; if (v.paused || v.ended) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } }
+jagaVideo(); setInterval(jagaVideo, 20000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") jagaVideo(); });
 function aktifkan() {
+  jagaVideo();
   if (!S.sound) { S.sound = true; chime(1); }
   $("#tap").classList.add("gone");
   const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
