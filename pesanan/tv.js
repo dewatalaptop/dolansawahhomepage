@@ -148,20 +148,28 @@ function sorot(fresh) {
 }
 
 // ---------- suara panggilan (Cloud TTS di server: sawahSenjaSuara) ----------
-// "Pesanan atas nama Andi, sudah bisa diambil di counter pengambilan." → "Sekali lagi," → kalimat yang sama.
+// [Pesanan atas nama][Andi][sudah bisa diambil di counter pengambilan.] → [Kami ulangi.] → kalimat yang sama.
+// Potongan tetap & klip nama dibuat terpisah (hemat kuota), hening di tepinya dipangkas agar sambungannya mulus.
 // Hanya berbunyi setelah layar TV disentuh / OK ditekan sekali (aturan browser). Bila server gagal / kuota gratis
 // bulan ini habis, TV tetap menyorot + membunyikan lonceng.
 const FN_SUARA = "https://us-central1-ai-app-builder-7bf8e.cloudfunctions.net/sawahSenjaSuara";
-const suaraCache = new Map();   // id pesanan → Promise<{ klip: ArrayBuffer|null, lagi: ArrayBuffer|null }>
+const suaraCache = new Map();   // id pesanan → Promise<{ klip, awal, akhir, ulang }> (ArrayBuffer | null)
 const b64buf = (b) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
 function ambilSuara(id) {
   if (DEMO || !S.sound) return null; if (suaraCache.has(id)) return suaraCache.get(id);
   const pr = fetch(FN_SUARA, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: { ids: [id], uji: COL.includes("Uji") } }) })
-    .then((r) => r.json()).then((j) => { const k = j.result && j.result.klip && j.result.klip[0]; return { klip: k && k.b64 ? b64buf(k.b64) : null, lagi: j.result && j.result.lagi ? b64buf(j.result.lagi) : null }; })
-    .catch(() => ({ klip: null, lagi: null }));
+    .then((r) => r.json()).then((j) => { const x = j.result || {}, k = x.klip && x.klip[0], f = (b) => (b ? b64buf(b) : null); return { klip: f(k && k.b64), awal: f(x.awal), akhir: f(x.akhir), ulang: f(x.ulang) }; })
+    .catch(() => ({ klip: null }));
   suaraCache.set(id, pr); setTimeout(() => suaraCache.delete(id), 30 * 60000); return pr;
 }
-const dekode = (buf) => new Promise((res) => { try { AC.decodeAudioData(buf.slice(0), res, () => res(null)); } catch (e) { res(null); } });
+const dekode = (buf) => new Promise((res) => { if (!buf) return res(null); try { AC.decodeAudioData(buf.slice(0), (b) => res(pangkas(b)), () => res(null)); } catch (e) { res(null); } });
+// buang hening di awal/akhir klip (ambang 1,5% puncak, sisa 25 ms) supaya potongan tersambung seperti satu kalimat
+function pangkas(b) {
+  const x = b.getChannelData(0); let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
+  const th = pk * 0.015, pad = Math.round(0.025 * b.sampleRate); let a = 0, z = x.length - 1; while (a < z && Math.abs(x[a]) < th) a++; while (z > a && Math.abs(x[z]) < th) z--;
+  a = Math.max(0, a - pad); z = Math.min(x.length, z + pad); const n = Math.max(1, z - a), o = AC.createBuffer(b.numberOfChannels, n, b.sampleRate);
+  for (let c = 0; c < b.numberOfChannels; c++) o.getChannelData(c).set(b.getChannelData(c).subarray(a, a + n)); return o;
+}
 // putar urutan klip mulai detik ke-`mulai`; resolve saat selesai (maks 40 dtk)
 async function panggil(grp, mulai) {
   if (!S.sound || DEMO) return;
@@ -169,10 +177,14 @@ async function panggil(grp, mulai) {
     AC = AC || new AudioContext(); if (AC.state === "suspended") await AC.resume();
     const data = await Promise.race([Promise.all(grp.slice(0, 6).map((r) => ambilSuara(r.id))), new Promise((r) => setTimeout(() => r(null), 12000))]); if (!data) return;
     const nama = (await Promise.all(data.map((d) => (d && d.klip ? dekode(d.klip) : null)))).filter(Boolean); if (!nama.length) return;
-    const lagiBuf = data.find((d) => d && d.lagi), lagi = lagiBuf ? await dekode(lagiBuf.lagi) : null;
-    const urut = [...nama, "jeda", ...(lagi ? [lagi] : []), ...nama];
+    const tetap = data.find((d) => d && d.awal && d.akhir) || {};
+    const [awal, akhir, ulang] = await Promise.all([dekode(tetap.awal), dekode(tetap.akhir), dekode(tetap.ulang)]);
+    if (!awal || !akhir) return;
+    // [klip, jeda sesudahnya (dtk)]
+    const kalimat = nama.flatMap((n) => [[awal, 0.06], [n, 0.08], [akhir, 0.5]]);
+    const urut = [...kalimat, ...(ulang ? [[ulang, 0.35]] : [[null, 0.3]]), ...kalimat];
     let t = Math.max(AC.currentTime + 0.05, mulai);
-    for (const b of urut) { if (b === "jeda") { t += 0.7; continue; } const src = AC.createBufferSource(), g = AC.createGain(); g.gain.value = 1; src.buffer = b; src.connect(g).connect(AC.destination); src.start(t); t += b.duration + (b === lagi ? 0.1 : 0.35); }
+    for (const [b, jeda] of urut) { if (b) { const src = AC.createBufferSource(); src.buffer = b; src.connect(AC.destination); src.start(t); t += b.duration; } t += jeda; }
     await new Promise((r) => setTimeout(r, Math.min(40000, (t - AC.currentTime) * 1000)));
   } catch (e) { console.warn("suara", e); }
 }
