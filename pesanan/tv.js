@@ -211,10 +211,11 @@ function bukaKunci() { antri = media(LONCENG, "lonceng (buka kunci)"); if (acOk(
 // lalu jeda (TV LG tidak andal memutar dua suara sekaligus), bunyi diputar, lalu musik LANJUT dari posisi yang sama
 // dan naik perlahan. Video logo tetap dijeda selama musik berbunyi (video "memegang" jalur suara di LG).
 // ?musik=0 mematikan musik · ?musik=0.2 mengatur volumenya (bawaan 0.35 dari volume panggilan).
-const MUSIK = ["tv-musik-1.mp3"];   // daftar putar: tambah berkas lagu di sini
+// daftar putar (Gemini): Amber Light on the Stalks · Lanterns in the Sawah · Sunda at Twilight · Late Light on the Rice Field
+const MUSIK = ["tv-musik-1.mp3", "tv-musik-2.mp3", "tv-musik-3.mp3", "tv-musik-4.mp3"];
 const MUSIK_VOL = Q.has("musik") ? Math.max(0, Math.min(1, +Q.get("musik") || 0)) : DEMO ? 0 : 0.35;
 const AUDM = mkAud(); AUDM.preload = "none"; AUDM.loop = MUSIK.length === 1;
-let mIdx = 0, mAktif = false, mTurun = false, mFade = null;
+let mIdx = Math.floor(Math.random() * MUSIK.length), mAktif = false, mTurun = false, mFade = null;   // mulai dari lagu acak, lalu bergantian
 const musikJalan = () => mAktif && !mTurun && !AUDM.paused;
 function fadeM(to, ms) {
   return new Promise((res) => { clearInterval(mFade); const from = AUDM.volume, t0 = performance.now();
@@ -225,7 +226,7 @@ function mulaiMusik() {
   if (!MUSIK_VOL || mAktif) return; mAktif = true; const v = $("#jaga"); if (v) v.pause();
   AUDM.src = MUSIK[mIdx]; AUDM.volume = 0; mainkanM(); fadeM(MUSIK_VOL, 2500); LOG("musik latar diputar");
 }
-AUDM.onended = () => { if (MUSIK.length > 1) { mIdx = (mIdx + 1) % MUSIK.length; AUDM.src = MUSIK[mIdx]; mainkanM(); } };
+AUDM.onended = () => { if (MUSIK.length > 1) { mIdx = (mIdx + 1) % MUSIK.length; AUDM.src = MUSIK[mIdx]; mainkanM(); LOG("musik berikutnya: " + MUSIK[mIdx]); } };
 AUDM.onerror = () => { if (!mAktif) return; LOG("musik gagal: media " + (AUDM.error ? AUDM.error.code : "?")); mAktif = false; jagaVideo(); };
 async function musikTurun() { if (!musikJalan()) return; mTurun = true; await fadeM(0, 900); try { AUDM.pause(); } catch (e) { /* abaikan */ } }
 async function musikNaik() { if (!mAktif || !mTurun) return; mTurun = false; AUDM.volume = 0; mainkanM(); await fadeM(MUSIK_VOL, 1800); }
@@ -293,10 +294,11 @@ function nextSpot() {
 
 // ---------- TV: suara, layar penuh, layar tetap menyala, kursor tersembunyi ----------
 let wl = null; async function wake() { try { if ("wakeLock" in navigator && !wl) { wl = await navigator.wakeLock.request("screen"); wl.addEventListener("release", () => { wl = null; }); } } catch (e) { /* abaikan */ } }
-// Cegah screen saver / layar mati: (1) Wake Lock bila didukung, (2) video bisu berulang di logo — smart TV seperti
-// LG webOS menganggap ada video diputar sehingga screen saver tidak muncul. Dijaga tetap berputar setiap 20 detik.
-function jagaVideo() { const v = $("#jaga"); if (!v || BUNYI > 0 || (typeof musikJalan === "function" && (musikJalan() || mTurun))) return; /* jangan jalankan video selagi suara berbunyi */ v.muted = true; v.loop = true; if (v.paused || v.ended) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } }
-jagaVideo(); setInterval(jagaVideo, 20000);
+// Cegah screen saver: musik latar yang terus berbunyi membuat TV tetap menyala (+ Wake Lock bila didukung).
+// Video logo pencegah screen saver sudah DIHAPUS (pemilik: tidak diperlukan lagi; dulu juga "memegang" jalur suara LG).
+// jagaVideo tetap ada sebagai no-op aman karena #jaga tidak ada lagi.
+function jagaVideo() { const v = $("#jaga"); if (!v) return; }
+
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") jagaVideo(); });
 function aktifkan() {
   jagaVideo();
