@@ -5,6 +5,12 @@ import { sekarang, sinkron, awalHari, menit, jamKini, tanggalKini, jamWIB } from
 const Q = new URLSearchParams(location.search), DEMO = Q.has("demo");
 const COL = "sawahSenjaSiap", BATAS = 500, PER = 8, GANTI_HAL = 9000, BARU_MNT = 2, SOROT_MS = 6500;
 if (Q.has("ringan")) document.documentElement.classList.add("ringan");
+// Cadangan otomatis: bila TV tetap < 30 fps, matikan animasi latar (QR, daftar, sorotan tetap bergerak). ?penuh = jangan otomatis.
+if (!Q.has("ringan") && !Q.has("penuh")) setTimeout(() => {
+  let n = 0; const t0 = performance.now();
+  const f = (t) => { n++; if (t - t0 < 6000) requestAnimationFrame(f); else { const fps = n / ((t - t0) / 1000); window.__tvFps = Math.round(fps); if (fps < 30) { document.documentElement.classList.add("ringan"); console.info("Layar TV: mode ringan otomatis (" + Math.round(fps) + " fps)"); } } };
+  requestAnimationFrame(f);
+}, 5000);
 
 const S = { siap: [], nDibuat: 0, loaded: false, online: navigator.onLine, synced: DEMO, err: "", seen: new Map(), shown: new Set(), page: 0, sound: false, queue: [], spotOn: false, lastCount: -1 };
 const $ = (s) => document.querySelector(s);
@@ -21,35 +27,36 @@ const ukur = (n, a, b) => (n.length > b ? "l2" : n.length > a ? "l1" : "");
 const fit = () => document.documentElement.style.setProperty("--s", Math.min(innerWidth / 1920, innerHeight / 1080));
 addEventListener("resize", fit); fit();
 
-// ---------- latar: ilustrasi sawah senja (dibuat di Gemini) + lapisan animasi SVG ----------
-// tv-latar.webp 1920×1080: matahari di (372, 326) r≈170. Di atasnya: sinar berputar, cahaya berdenyut, awan, burung,
-// kilau angin menyapu sawah, kunang-kunang, lampu gantung.
+// ---------- latar: ilustrasi sawah senja (dibuat di Gemini) + lapisan animasi ----------
+// PENTING untuk smart TV (LG webOS dsb.): setiap animasi adalah ELEMEN HTML terpisah yang hanya digeser/diskalakan/
+// dipudarkan (transform/opacity) → dikerjakan chip grafis tanpa menggambar ulang. Jangan menganimasikan isi SVG,
+// box-shadow, filter, atau background-position: itu memaksa gambar ulang layar penuh tiap bingkai (patah-patah).
+// tv-latar.webp 1920×1080: matahari di (372, 326).
 function scene() {
   let r = 7; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);   // acak tetap agar tampilan konsisten
-  const W = 1920, sunX = 372, sunY = 326;
-  const cloud = (y, s, d, o, op) => `<g class="cloud" style="--d:${d}s;--o:${o}s"><g transform="translate(0 ${y}) scale(${s})" fill="#FFE9C9" opacity="${op}"><ellipse cx="120" cy="40" rx="120" ry="30"/><ellipse cx="70" cy="24" rx="60" ry="34"/><ellipse cx="150" cy="14" rx="72" ry="42"/><ellipse cx="220" cy="34" rx="70" ry="30"/></g></g>`;
+  const W = 1920, sunX = 372, sunY = 326, RW = 1500, RH = 1100;
   let rays = ""; for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2, b = a + 0.06; rays += `<path d="M0 0 L${(Math.cos(a) * 1300).toFixed(0)} ${(Math.sin(a) * 1300).toFixed(0)} L${(Math.cos(b) * 1300).toFixed(0)} ${(Math.sin(b) * 1300).toFixed(0)}Z"/>`; }
-  let flies = ""; for (let k = 0; k < 22; k++) flies += `<circle class="fly" cx="${(rnd() * W).toFixed(0)}" cy="${(640 + rnd() * 380).toFixed(0)}" r="${(9 + rnd() * 9).toFixed(0)}" fill="url(#tvFly)" style="--d:${(6 + rnd() * 6).toFixed(1)}s;--o:${(-rnd() * 10).toFixed(1)}s;--x:${((rnd() - .5) * 120).toFixed(0)}px"/>`;
-  let bulbs = "", wire = "M-20 6";
-  for (let s = 0; s < 4; s++) { const x0 = -20 + s * 490, x1 = x0 + 490; wire += ` Q${x0 + 245} 70 ${x1} 6`; for (let k = 1; k < 8; k++) { const t = k / 8, x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * (x0 + 245) + t * t * x1, y = (1 - t) * (1 - t) * 6 + 2 * (1 - t) * t * 70 + t * t * 6; bulbs += `<g class="bulb" style="--o:${(-rnd() * 2.4).toFixed(2)}s"><circle cx="${x.toFixed(0)}" cy="${(y + 14).toFixed(0)}" r="16" fill="url(#tvBulb)"/><circle cx="${x.toFixed(0)}" cy="${(y + 12).toFixed(0)}" r="6.5" fill="${k % 3 === 0 ? "#9EF08A" : "#FFE38A"}"/></g>`; } }
+  const cloud = (y, s, d, o, op) => `<div class="lyr cloud" style="top:${y}px;--d:${d}s;--o:${o}s"><svg viewBox="0 0 300 80" width="${Math.round(300 * s)}" height="${Math.round(80 * s)}"><g fill="#FFE9C9" opacity="${op}"><ellipse cx="120" cy="46" rx="120" ry="30"/><ellipse cx="70" cy="30" rx="60" ry="30"/><ellipse cx="150" cy="34" rx="72" ry="34"/><ellipse cx="220" cy="46" rx="70" ry="28"/></g></svg></div>`;
+  const flock = (top, n, gap, w, o) => `<div class="lyr flock" style="top:${top}px;--o:${o}s">${Array.from({ length: n }, (_, k) => `<i class="lyr bird" style="left:${k * gap}px;top:${(k % 2) * 16}px;animation-delay:${(k * .13).toFixed(2)}s"><svg viewBox="0 0 48 16" width="${w}" height="${Math.round(w / 3)}"><path d="M2 14 q11 -12 22 0 q11 -12 22 0" stroke="#5E220C" stroke-width="3.6" fill="none" stroke-linecap="round"/></svg></i>`).join("")}</div>`;
+  let flies = ""; for (let k = 0; k < 14; k++) { const sz = Math.round(18 + rnd() * 16); flies += `<i class="lyr fly" style="left:${(rnd() * W).toFixed(0)}px;top:${(640 + rnd() * 360).toFixed(0)}px;width:${sz}px;height:${sz}px;--d:${(6 + rnd() * 6).toFixed(1)}s;--o:${(-rnd() * 10).toFixed(1)}s;--x:${((rnd() - .5) * 120).toFixed(0)}px"></i>`; }
+  // lampu gantung: kabel + bola lampu statis; kelip = dua lapisan cahaya (ganjil/genap) yang bergantian memudar
+  let wire = "M-20 6", cores = "", g1 = "", g2 = "";
+  for (let s = 0; s < 4; s++) { const x0 = -20 + s * 490, x1 = x0 + 490; wire += ` Q${x0 + 245} 70 ${x1} 6`;
+    for (let k = 1; k < 8; k++) { const t = k / 8, x = ((1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * (x0 + 245) + t * t * x1).toFixed(0), y = ((1 - t) * (1 - t) * 6 + 2 * (1 - t) * t * 70 + t * t * 6);
+      const glow = `<circle cx="${x}" cy="${(y + 14).toFixed(0)}" r="17" fill="url(#tvBulb)"/>`; if ((s * 8 + k) % 2) g1 += glow; else g2 += glow;
+      cores += `<circle cx="${x}" cy="${(y + 12).toFixed(0)}" r="6.5" fill="${k % 3 === 0 ? "#9EF08A" : "#FFE38A"}"/>`; } }
+  const defs = (id) => `<defs><radialGradient id="${id}"><stop offset="0" stop-color="#FFF3B0" stop-opacity=".95"/><stop offset="1" stop-color="#FFC45E" stop-opacity="0"/></radialGradient></defs>`;
   return `<img class="bgimg" src="tv-latar.webp" alt="" decoding="async">
-  <svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice"><defs>
-    <radialGradient id="tvGlow"><stop offset="0" stop-color="#FFF6D2" stop-opacity=".7"/><stop offset=".35" stop-color="#FFDB8A" stop-opacity=".3"/><stop offset="1" stop-color="#FFB255" stop-opacity="0"/></radialGradient>
-    <radialGradient id="tvFly"><stop offset="0" stop-color="#FFFBD8"/><stop offset=".3" stop-color="#FFE873" stop-opacity=".85"/><stop offset="1" stop-color="#FFD23F" stop-opacity="0"/></radialGradient>
-    <radialGradient id="tvBulb"><stop offset="0" stop-color="#FFF3B0" stop-opacity=".9"/><stop offset="1" stop-color="#FFC45E" stop-opacity="0"/></radialGradient>
-    <linearGradient id="tvSweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFF4C8" stop-opacity="0"/><stop offset=".5" stop-color="#FFF4C8" stop-opacity=".22"/><stop offset="1" stop-color="#FFF4C8" stop-opacity="0"/></linearGradient>
-    <linearGradient id="tvVig" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5A1E08" stop-opacity=".35"/><stop offset=".18" stop-color="#5A1E08" stop-opacity="0"/><stop offset=".78" stop-color="#0B2A17" stop-opacity="0"/><stop offset="1" stop-color="#0B2A17" stop-opacity=".45"/></linearGradient>
-  </defs>
-  <g transform="translate(${sunX} ${sunY})"><g class="rays" fill="#FFF3CF" opacity=".13">${rays}</g></g>
-  <circle class="glow" cx="${sunX}" cy="${sunY}" r="420" fill="url(#tvGlow)"/>
+  <div class="lyr rays" style="left:${sunX - RW / 2}px;top:${sunY - RH / 2}px;width:${RW}px;height:${RH}px"><svg viewBox="${-RW / 2} ${-RH / 2} ${RW} ${RH}" width="${RW}" height="${RH}"><g fill="#FFF3CF" opacity=".13">${rays}</g></svg></div>
+  <div class="lyr glow" style="left:${sunX - 420}px;top:${sunY - 420}px"></div>
   ${cloud(120, 1.1, 150, -20, .55)}${cloud(230, .8, 120, -70, .45)}${cloud(80, .6, 100, -45, .45)}${cloud(300, 1.3, 180, -130, .35)}
-  <g class="flock" style="--o:-8s">${[0, 1, 2, 3].map((k) => `<path class="bird" style="animation-delay:${k * .12}s" d="M${k * 46} ${(k % 2) * 18} q12 -12 24 0 q12 -12 24 0" stroke="#5E220C" stroke-width="4" fill="none" stroke-linecap="round" transform="translate(0 200)"/>`).join("")}</g>
-  <g class="flock" style="--o:-30s">${[0, 1, 2].map((k) => `<path class="bird" style="animation-delay:${k * .15}s" d="M${k * 38} ${(k % 2) * 14} q10 -10 20 0 q10 -10 20 0" stroke="#5E220C" stroke-width="3.5" fill="none" stroke-linecap="round" transform="translate(0 120)"/>`).join("")}</g>
-  <rect class="sweep" x="-700" y="480" width="700" height="600" fill="url(#tvSweep)"/>
-  <rect width="1920" height="1080" fill="url(#tvVig)"/>
+  ${flock(200, 4, 46, 48, -8)}${flock(120, 3, 38, 40, -30)}
+  <div class="lyr sweep"></div>
+  <div class="vig"></div>
   ${flies}
-  <path d="${wire}" stroke="#3B2414" stroke-width="3" fill="none"/>${bulbs}
-  </svg>`;
+  <svg class="lamp" viewBox="0 0 1920 96" width="1920" height="96"><path d="${wire}" stroke="#3B2414" stroke-width="3" fill="none"/>${cores}</svg>
+  <div class="lyr bulbs b1"><svg viewBox="0 0 1920 96" width="1920" height="96">${defs("tvB1").replace(' id="tvB1"', ' id="tvB1"')}${g1.replaceAll("#tvBulb", "#tvB1")}</svg></div>
+  <div class="lyr bulbs b2"><svg viewBox="0 0 1920 96" width="1920" height="96">${defs("tvB2")}${g2.replaceAll("#tvBulb", "#tvB2")}</svg></div>`;
 }
 $("#scene").innerHTML = scene();
 
