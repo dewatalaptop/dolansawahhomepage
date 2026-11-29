@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Diagnosa Suara TV · Sawah Senja</title>
+<style>
+/* Halaman diagnosa suara untuk smart TV: 8 jalur suara diuji berurutan, data teknis dikirim ke server (sawahSenjaDiag)
+   agar bisa dibaca tanpa foto. Sengaja TANPA video logo / animasi agar hasilnya bersih. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #12351F; color: #fff; font-family: "Segoe UI", system-ui, sans-serif; }
+.wrap { max-width: 1500px; margin: 0 auto; padding: 40px 50px; }
+h1 { margin: 0 0 6px; font-size: 52px; }
+.sub { margin: 0 0 26px; font-size: 26px; color: #FFE4B8; }
+button { height: 84px; padding: 0 44px; border: 0; border-radius: 22px; background: #E8742A; color: #fff; font: 800 34px "Segoe UI", system-ui, sans-serif; margin-right: 16px; }
+button:focus { outline: 8px solid #FFE08A; }
+#now { margin: 26px 0; min-height: 120px; padding: 22px 30px; border-radius: 26px; background: #1E5A33; font-size: 44px; font-weight: 800; }
+#now small { display: block; font-size: 26px; font-weight: 600; color: #D7EBCB; margin-top: 6px; }
+ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 26px; }
+li { font-size: 25px; padding: 10px 16px; border-radius: 14px; background: rgba(255,255,255,.06); }
+li b { display: inline-block; width: 46px; height: 46px; line-height: 46px; text-align: center; border-radius: 12px; background: #2F8F46; margin-right: 12px; }
+li.on { background: #E8742A; } li.done b { background: #6B8F72; }
+li span.r { float: right; color: #FFE08A; font-size: 21px; }
+#kode { font-size: 40px; font-weight: 800; color: #FFE08A; }
+video { position: fixed; right: 40px; top: 40px; width: 320px; height: 180px; border-radius: 14px; background: #000; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔊 Diagnosa suara TV</h1>
+  <p class="sub">Tekan OK pada tombol, lalu DENGARKAN. Catat nomor tes yang terdengar suaranya. Hasil teknis terkirim otomatis.</p>
+  <button id="mulai" autofocus>▶ Mulai tes (tekan OK)</button>
+  <div id="now">Belum dimulai<small>Pastikan volume TV tidak nol / tidak mute.</small></div>
+  <ol id="daftar"></ol>
+  <p id="kode"></p>
+</div>
+<video id="vid" playsinline></video>
+<script>
+(function () {
+  var FN = "https://us-central1-ai-app-builder-7bf8e.cloudfunctions.net/";
+  var TES = [
+    ["Video bersuara (mp4)", "video"], ["Audio MP3 dari situs", "mp3situs"], ["Audio MP3 dari server", "mp3server"], ["Audio WAV dari server", "wavserver"],
+    ["Nada beep (Web Audio)", "osc"], ["MP3 lewat Web Audio", "decoded"], ["Suara bawaan TV (text-to-speech)", "speech"], ["Pengukur sinyal (Web Audio + audio)", "analyser"]
+  ];
+  var kode = Math.random().toString(36).slice(2, 6).toUpperCase();
+  var R = { kode: kode, ua: navigator.userAgent, mulai: new Date().toISOString(), env: {}, tes: [] };
+  var $ = function (s) { return document.querySelector(s); };
+  var daftar = $("#daftar");
+  daftar.innerHTML = TES.map(function (t, i) { return '<li id="t' + (i + 1) + '"><b>' + (i + 1) + "</b>" + t[0] + '<span class="r"></span></li>'; }).join("");
+  var AC = null;
+  function ac() { if (!AC) { var K = window.AudioContext || window.webkitAudioContext; if (K) AC = new K(); } return AC; }
+  function tunggu(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function t0() { return Math.round(performance.now()); }
+  function tanda(i, txt) { var li = $("#t" + i); if (li) li.querySelector(".r").textContent = txt; }
+  function sekarang(i, judul, ket) { $("#now").innerHTML = "TES " + i + " — " + judul + "<small>" + ket + "</small>"; for (var k = 1; k <= TES.length; k++) { var li = $("#t" + k); li.className = k === i ? "on" : k < i ? "done" : ""; } }
+
+  // putar elemen media, catat semua kejadian + kemajuan currentTime
+  function media(el, src, batas) {
+    return new Promise(function (res) {
+      var r = { src: src.replace(FN, "FN/"), can: { mp3: el.canPlayType("audio/mpeg"), wav: el.canPlayType("audio/wav"), mp4: el.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"') }, ev: [], ct: [] };
+      var mulai = t0(), selesai = false;
+      var EV = ["loadstart", "loadedmetadata", "canplay", "playing", "pause", "waiting", "stalled", "suspend", "ended", "error", "volumechange"];
+      var h = function (e) { r.ev.push(e.type + "@" + (t0() - mulai)); if (e.type === "ended" || e.type === "error") akhir(); };
+      EV.forEach(function (n) { el.addEventListener(n, h); });
+      function akhir() { if (selesai) return; selesai = true; clearInterval(iv); EV.forEach(function (n) { el.removeEventListener(n, h); });
+        r.err = el.error ? el.error.code + " " + (el.error.message || "") : null; r.rs = el.readyState; r.ns = el.networkState; r.dur = el.duration; r.vol = el.volume; r.muted = el.muted; r.paused = el.paused;
+        try { r.played = el.played.length ? [el.played.start(0), el.played.end(el.played.length - 1)] : []; } catch (e) {} res(r); }
+      var iv = setInterval(function () { r.ct.push(Math.round(el.currentTime * 10) / 10); }, 700);
+      el.muted = false; el.volume = 1; el.src = src;
+      try { var p = el.play(); if (p && p.then) p.then(function () { r.play = "ok@" + (t0() - mulai); }, function (e) { r.play = "ditolak " + e.name + " " + e.message; akhir(); }); else r.play = "tanpa promise"; } catch (e) { r.play = "galat " + e.message; akhir(); }
+      setTimeout(akhir, batas);
+    });
+  }
+  function envInfo() {
+    var e = R.env, A = ac();
+    e.webOS = !!(window.webOS || window.PalmSystem); e.layar = screen.width + "x" + screen.height + " dpr" + devicePixelRatio + " vp" + innerWidth + "x" + innerHeight;
+    e.vis = document.visibilityState; e.fokus = document.hasFocus ? document.hasFocus() : null;
+    e.aktivasi = navigator.userActivation ? { pernah: navigator.userActivation.hasBeenActive, kini: navigator.userActivation.isActive } : null;
+    e.setSinkId = "setSinkId" in HTMLMediaElement.prototype; e.speech = "speechSynthesis" in window; e.audioSession = navigator.audioSession ? navigator.audioSession.type : null;
+    if (A) e.ac = { state: A.state, sr: A.sampleRate, base: A.baseLatency, out: A.outputLatency, ch: A.destination.maxChannelCount, t: A.currentTime };
+    if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(function (d) { e.perangkat = d.map(function (x) { return x.kind + ":" + (x.label || "?") + ":" + (x.deviceId ? x.deviceId.slice(0, 6) : ""); }); }).catch(function (er) { e.perangkat = "galat " + er.name; });
+  }
+  function kirim(akhir) {
+    R.selesai = akhir ? new Date().toISOString() : null; var body = JSON.stringify({ kode: kode, data: R });
+    return fetch(FN + "sawahSenjaDiag", { method: "POST", headers: { "content-type": "application/json" }, body: body }).then(function (r) { return r.ok; }).catch(function () { try { return navigator.sendBeacon(FN + "sawahSenjaDiag", new Blob([body], { type: "application/json" })); } catch (e) { return false; } });
+  }
+
+  var JALAN = {
+    video: function () { var v = $("#vid"); return media(v, "diag-video.mp4?x=" + Date.now(), 8000); },
+    mp3situs: function () { return media(new Audio(), "tv-lonceng.mp3?x=" + Date.now(), 5000); },
+    mp3server: function () { return media(new Audio(), FN + "sawahSenjaPanggil?tes=1&fmt=mp3", 13000); },
+    wavserver: function () { return media(new Audio(), FN + "sawahSenjaPanggil?tes=1", 13000); },
+    osc: function () {
+      var A = ac(), r = {}; if (!A) return Promise.resolve({ galat: "tanpa AudioContext" });
+      r.stateAwal = A.state; var tA = A.currentTime;
+      return (A.state === "suspended" ? A.resume() : Promise.resolve()).then(function () {
+        var o = A.createOscillator(), g = A.createGain(); o.frequency.value = 660; g.gain.value = 0.35; o.connect(g); g.connect(A.destination); o.start(); o.stop(A.currentTime + 2.5);
+        return tunggu(3000).then(function () { r.state = A.state; r.jamMaju = Math.round((A.currentTime - tA) * 100) / 100; r.sr = A.sampleRate; r.out = A.outputLatency; return r; });
+      }).catch(function (e) { r.galat = e.name + " " + e.message; return r; });
+    },
+    decoded: function () {
+      var A = ac(), r = {}; if (!A) return Promise.resolve({ galat: "tanpa AudioContext" });
+      return fetch("tv-lonceng.mp3?x=" + Date.now()).then(function (x) { return x.arrayBuffer(); }).then(function (buf) { return new Promise(function (ok, no) { var p = A.decodeAudioData(buf, ok, no); if (p && p.catch) p.catch(no); }); })
+        .then(function (ab) { r.dekode = ab.duration.toFixed(2) + "dtk " + ab.sampleRate + "Hz ch" + ab.numberOfChannels; var n = A.createBufferSource(); n.buffer = ab; n.connect(A.destination); var tA = A.currentTime; n.start(); return tunggu(ab.duration * 1000 + 600).then(function () { r.jamMaju = Math.round((A.currentTime - tA) * 100) / 100; r.state = A.state; return r; }); })
+        .catch(function (e) { r.galat = (e && (e.name || e.message)) + ""; return r; });
+    },
+    speech: function () {
+      var r = {}; if (!("speechSynthesis" in window)) return Promise.resolve({ galat: "tidak ada speechSynthesis" });
+      var v = speechSynthesis.getVoices(); r.suara = v.slice(0, 15).map(function (x) { return x.name + "/" + x.lang; }); r.jumlah = v.length;
+      return new Promise(function (res) { var u = new SpeechSynthesisUtterance("Tes tujuh. Suara bawaan televisi."); u.lang = "id-ID"; var id = v.filter(function (x) { return /^id/i.test(x.lang); })[0]; if (id) u.voice = id; u.volume = 1;
+        u.onstart = function () { r.mulai = true; }; u.onend = function () { r.akhir = true; res(r); }; u.onerror = function (e) { r.galat = e.error; res(r); };
+        try { speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { r.galat = e.message; res(r); } setTimeout(function () { r.batas = true; res(r); }, 7000); });
+    },
+    analyser: function () {
+      var A = ac(), r = {}; if (!A) return Promise.resolve({ galat: "tanpa AudioContext" });
+      try {
+        var el = new Audio(); el.crossOrigin = "anonymous"; var srcN = A.createMediaElementSource(el), an = A.createAnalyser(); an.fftSize = 1024; srcN.connect(an); an.connect(A.destination);
+        var d = new Float32Array(an.fftSize), puncak = 0, sampel = 0;
+        var iv = setInterval(function () { an.getFloatTimeDomainData(d); for (var i = 0; i < d.length; i++) puncak = Math.max(puncak, Math.abs(d[i])); sampel++; }, 100);
+        return media(el, "tv-lonceng.mp3?x=" + Date.now(), 5000).then(function (m) { clearInterval(iv); r.media = m; r.puncakSinyal = Math.round(puncak * 1000) / 1000; r.sampel = sampel; r.state = A.state; return r; });
+      } catch (e) { r.galat = e.name + " " + e.message; return Promise.resolve(r); }
+    }
+  };
+  var KET = { video: "Video kecil di pojok kanan atas, ada ding-dong + suara wanita.", mp3situs: "Bunyi ding-dong.", mp3server: "Suara wanita: Pesanan atas nama… Kami ulangi…", wavserver: "Suara wanita yang sama (format WAV).",
+    osc: "Bunyi beep tinggi selama 2,5 detik.", decoded: "Ding-dong lewat jalur Web Audio.", speech: "Suara bawaan TV: Tes tujuh.", analyser: "Ding-dong sambil mengukur sinyal." };
+
+  var jalan = false;
+  function mulai() {
+    if (jalan) return; jalan = true; $("#mulai").textContent = "⏳ Sedang menguji…";
+    var A = ac(); if (A && A.state === "suspended") A.resume();   // dalam sentuhan/OK
+    var v = $("#vid"); v.muted = true; try { var pv = v.play(); if (pv && pv.catch) pv.catch(function () {}); } catch (e) {}   // buka kunci elemen video dalam sentuhan
+    envInfo(); kirim(false);
+    var i = 0;
+    (function lanjut() {
+      if (i >= TES.length) {
+        $("#now").innerHTML = "✅ Selesai<small>Sebutkan NOMOR tes yang terdengar suaranya.</small>"; $("#kode").textContent = "Kode laporan: " + kode + " (sedang dikirim…)";
+        envInfo(); setTimeout(function () { kirim(true).then(function (ok) { $("#kode").textContent = "Kode laporan: " + kode + (ok ? " · terkirim ✓" : " · GAGAL terkirim (cek internet)"); }); }, 800);
+        jalan = false; $("#mulai").textContent = "↻ Ulangi tes"; return;
+      }
+      var t = TES[i], n = i + 1; sekarang(n, t[0], KET[t[1]]); var mulaiT = t0();
+      JALAN[t[1]]().then(function (hasil) { hasil = hasil || {}; hasil.n = n; hasil.jenis = t[1]; hasil.ms = t0() - mulaiT; R.tes.push(hasil); tanda(n, hasil.galat || hasil.err || (hasil.play && /ditolak|galat/.test(hasil.play) ? hasil.play : "selesai")); i++; setTimeout(lanjut, 1500); },
+        function (e) { R.tes.push({ n: n, jenis: t[1], galat: String(e) }); i++; setTimeout(lanjut, 1500); });
+    })();
+  }
+  $("#mulai").onclick = mulai;
+  setTimeout(function () { $("#mulai").focus(); }, 300);
+  window.__diag = R;
+})();
+</script>
+</body>
+</html>
