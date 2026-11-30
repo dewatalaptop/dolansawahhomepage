@@ -85,7 +85,12 @@ function row(r, no) {
     : k === "siap" ? `<button class="btn gh sm" data-panggil="${r.id}" ${b || dingin(r) ? "disabled" : ""} title="Tamu belum datang? Panggil lagi di TV">📢 Panggil lagi</button><button class="btn take" data-st="diambil" data-id="${r.id}" ${b ? "disabled" : ""}>Diambil</button>`
     : `<button class="btn gh sm" data-st="siap" data-id="${r.id}" ${b ? "disabled" : ""}>↩ Kembalikan</button>`;
   const info = k === "dibuat" ? `#${no} · masuk ${jamDari(r.dibuat)} · <b class="${mnt(r.dibuat) >= 20 ? "late" : ""}">${lama(r.dibuat)}</b>` : k === "siap" ? `siap ${jamDari(r.siap)} · menunggu ${lama(r.siap)}${(r.panggilKe || 1) > 1 ? ` · <b>dipanggil ${r.panggilKe}×</b>` : ""}` : `diambil ${jamDari(r.diubah)}`;
-  return `<article class="prow ${k} ${b ? "busy" : ""}"><div class="pt"><h4>${esc(r.nama)}</h4>${r.item ? `<p>${esc(r.item)}</p>` : ""}<small>${info}</small></div>
+  // pesanan baru (≤5 mnt) diberi tanda BARU & disorot 15 dtk pertama; pesanan Dimasak ≥2 jam diberi peringatan "sudah lama"
+  // (kejadian 2026-11-30: sisa pesanan sore di urutan #1 ter-"Siap"-kan, padahal yang dimaksud pesanan terbaru di bawahnya)
+  const umur = r.dibuat ? Date.now() - +r.dibuat : 0, baru = k === "dibuat" && r.dibuat && umur < 5 * 60000, basi = k === "dibuat" && mnt(r.dibuat) >= 120;
+  const tanda = baru ? `<span class="tbaru">BARU</span>` : basi ? `<span class="tbasi">⚠️ LAMA</span>` : "";
+  const warn = basi ? `<p class="pwarn">Sudah ${lama(r.dibuat)} di antrean. Cek apakah pesanan ini masih berlaku — kalau sudah selesai/batal, pakai tombol ⋯.</p>` : "";
+  return `<article class="prow ${k} ${b ? "busy" : ""} ${baru ? "baru" : ""} ${baru && umur < 15000 ? "flash" : ""} ${basi ? "basi" : ""}"><div class="pt"><h4>${tanda}${esc(r.nama)}</h4>${r.item ? `<p>${esc(r.item)}</p>` : ""}<small>${info}</small>${warn}</div>
     <div class="pa">${b ? `<span class="spin s"></span>` : ""}${main}<button class="ib dk" data-menu="${r.id}" aria-label="Pilihan lain untuk ${esc(r.nama)}">⋯</button></div></article>`;
 }
 
@@ -153,8 +158,8 @@ async function panggilLagi(r) { busy(r.id, true); await aksi({ aksi: "panggil", 
 function busy(id, on) { if (on) S.busy.add(id); else S.busy.delete(id); render(); }
 async function setStatus(r, st) {
   const from = r.status; busy(r.id, true);
-  const msg = st === "siap" ? `${r.nama} ditandai SIAP` : st === "diambil" ? `${r.nama} sudah diambil` : `${r.nama} kembali ke Dimasak`;
-  await aksi({ aksi: "status", id: r.id, status: st }, msg, () => { busy(r.id, true); aksi({ aksi: "status", id: r.id, status: from }, "Dibatalkan").finally(() => busy(r.id, false)); });
+  const msg = st === "siap" ? `📢 ${r.nama} ditandai SIAP — TV memanggil nama ini` : st === "diambil" ? `${r.nama} sudah diambil` : `${r.nama} kembali ke Dimasak`;
+  await aksi({ aksi: "status", id: r.id, status: st }, msg, () => { busy(r.id, true); aksi({ aksi: "status", id: r.id, status: from }, `Dibatalkan: ${r.nama} kembali ke ${from === "dibuat" ? "Dimasak" : from === "siap" ? "Siap" : "Diambil"}`).finally(() => busy(r.id, false)); });
   busy(r.id, false);
 }
 app.addEventListener("submit", async (e) => {
@@ -184,9 +189,9 @@ addEventListener("online", () => { S.online = true; render(); }); addEventListen
 setInterval(() => { if (S.pin && S.loaded && !document.activeElement?.dataset?.fid && $("#sheet").hidden) render(); }, 30000);
 
 function toast(msg, kind = "", btn, fn) {
-  const t = document.createElement("div"); t.className = "toast " + kind; t.innerHTML = `<span>${esc(msg)}</span>${btn ? `<button>${esc(btn)}</button>` : ""}`; $("#toasts").prepend(t);
+  const t = document.createElement("div"); t.className = "toast " + kind + (btn ? " undo" : ""); t.innerHTML = `<span>${esc(msg)}</span>${btn ? `<button>${esc(btn)}</button>` : ""}`; $("#toasts").prepend(t);
   const kill = () => { t.classList.add("out"); setTimeout(() => t.remove(), 250); }; if (btn) t.querySelector("button").onclick = () => { fn(); kill(); };
-  setTimeout(kill, btn ? 6000 : 3200); while ($("#toasts").children.length > 3) $("#toasts").lastChild.remove();
+  setTimeout(kill, btn ? 10000 : 3200);   // 10 dtk untuk membatalkan salah tekan while ($("#toasts").children.length > 3) $("#toasts").lastChild.remove();
 }
 
 if (S.pin) {   // PIN tersimpan: langsung masuk, tapi periksa diam-diam apakah PIN masih berlaku

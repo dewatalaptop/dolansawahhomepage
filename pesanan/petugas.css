@@ -75,6 +75,17 @@ a { color: inherit; }
 .prow.dibuat { border-left: 5px solid var(--wip); } .prow.siap { border-left: 5px solid var(--ok); background: linear-gradient(100deg, color-mix(in srgb, var(--ok-l) 70%, var(--card)), var(--card) 60%); }
 .prow.diambil { opacity: .72; box-shadow: none; }
 .prow.busy { opacity: .6; }
+/* pesanan baru: tanda BARU + sorotan; pesanan lama (≥2 jam): peringatan */
+.prow.baru { border-color: #F08A24; box-shadow: 0 0 0 3px rgba(240, 138, 36, .28), var(--sh); }
+.prow.flash { animation: rise .3s ease both, sorot 1.2s ease-in-out 3; }
+@keyframes sorot { 50% { box-shadow: 0 0 0 7px rgba(240, 138, 36, .5), var(--sh); } }
+.tbaru, .tbasi { display: inline-block; vertical-align: 2px; margin-right: 7px; padding: 2px 7px; border-radius: 99px; font: 800 11px/1.3 var(--fb, inherit); letter-spacing: .06em; }
+.tbaru { background: #F08A24; color: #fff; }
+.tbasi { background: #FDE7C8; color: #8A4B08; }
+.prow.basi { border-left-color: #C9A27A; background: color-mix(in srgb, #FFF6E8 60%, var(--card)); }
+.pwarn { margin-top: 5px; font-size: 12.5px; font-weight: 600; color: #8A4B08; }
+.toast.undo { padding-top: 15px; padding-bottom: 15px; }
+.toast.undo button { background: rgba(255, 255, 255, .14); border-radius: 10px; padding: 7px 12px; }
 .pt { flex: 1; min-width: 0; }
 .pt h4 { margin: 0; font-family: var(--fd); font-size: 19px; line-height: 1.15; overflow-wrap: anywhere; }
 .pt p { margin: 2px 0 0; font-size: 14px; font-weight: 600; color: var(--ink2); }
