@@ -222,10 +222,11 @@ function bukaKunci() { antri = media(LONCENG, "lonceng (buka kunci)"); if (acOk(
 // dan naik perlahan. Video logo tetap dijeda selama musik berbunyi (video "memegang" jalur suara di LG).
 // ?musik=0 mematikan musik · ?musik=0.2 mengatur volumenya (bawaan 0.35 dari volume panggilan).
 // daftar putar (Gemini): Amber Light on the Stalks · Lanterns in the Sawah · Sunda at Twilight · Late Light on the Rice Field
-const MUSIK = ["tv-musik-1.mp3", "tv-musik-2.mp3", "tv-musik-3.mp3", "tv-musik-4.mp3"];
+// · Twilight in West Java (jazz) · Gold on the Water (reggae)
+const MUSIK = ["tv-musik-1.mp3", "tv-musik-2.mp3", "tv-musik-3.mp3", "tv-musik-4.mp3", "tv-musik-5.mp3", "tv-musik-6.mp3"];
 // Volume musik relatif terhadap suara panggilan (panggilan = 100%). Bawaan 50%; diatur dari tombol −/+ di kepala
 // layar (langkah 10%) dan disimpan di TV. ?musik=0.3 memaksa nilai awal (sekali pakai, tidak menimpa simpanan).
-const JUDUL = ["Amber Light on the Stalks", "Lanterns in the Sawah", "Sunda at Twilight", "Late Light on the Rice Field"];
+const JUDUL = ["Amber Light on the Stalks", "Lanterns in the Sawah", "Sunda at Twilight", "Late Light on the Rice Field", "Twilight in West Java", "Gold on the Water"];
 let volM = 0.5; try { const v = localStorage.getItem("tv-musik-vol"); if (v != null && v !== "") volM = Math.max(0, Math.min(1, +v)); } catch (e) { /* abaikan */ }
 if (Q.has("musik")) volM = Math.max(0, Math.min(1, +Q.get("musik") || 0));
 const MUSIK_MATI = DEMO && !Q.has("musik");
