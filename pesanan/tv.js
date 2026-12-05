@@ -212,7 +212,12 @@ async function putarBerkas(srcWav, srcMp3, label) {
 }
 const putar = (fn) => { antri = antri.then(fn, fn); return antri; };
 // lonceng: berkas MP3 di situs; tidak ikut menentukan "cara" (itu khusus panggilan nama)
-async function lonceng(label) { const r = await media(LONCENG, label); if (r !== "ok" && !/^ditolak/.test(r)) await webaudio(LONCENG, label); }
+// Bila TV sudah terbukti hanya bersuara lewat Web Audio (CARA "webaudio"), lonceng ikut lewat Web Audio: di TV LG,
+// <audio> bisa melapor "selesai diputar" padahal senyap selama AudioContext memegang jalur suara (2026-12-05).
+async function lonceng(label) {
+  if (CARA === "webaudio") { if ((await webaudio(LONCENG, label)) === "ok") return; }
+  const r = await media(LONCENG, label); if (r !== "ok" && !/^ditolak/.test(r) && CARA !== "webaudio") await webaudio(LONCENG, label);
+}
 function chime() { if (S.sound) putar(denganMusik(() => lonceng("lonceng"))); }
 // dipanggil LANGSUNG dalam sentuhan/OK: <audio>.play() di dalam sentuhan membuka kunci suara untuk seterusnya
 function bukaKunci() { antri = media(LONCENG, "lonceng (buka kunci)"); if (acOk() && AC.state === "suspended") AC.resume().catch(() => {}); }
@@ -351,6 +356,20 @@ function aktifkan() {
   wake();
 }
 addEventListener("pointerdown", aktifkan);
+// ?otomatis (dibuka dari aplikasi TV LG "Pemanggil Sawah Senja"): aplikasi TV boleh bersuara tanpa sentuhan, jadi
+// coba aktifkan sendiri: putar lonceng pembuka dengan volume PENUH (uji tanpa volume bisa lolos padahal suara asli
+// dilarang). Berbunyi = tanda suara TV berfungsi; lalu musik dimulai. Bila ditolak, petunjuk "tekan OK" tetap tampil.
+if (Q.has("otomatis") && !DEMO) {
+  const coba = (n) => { if (S.sound) return;
+    AUD.dataset.src = LONCENG; AUD.src = LONCENG; AUD.volume = 1; AUD.muted = false; AUD.onended = AUD.onerror = null;
+    let pr; try { pr = AUD.play(); } catch (e) { pr = Promise.reject(e); }
+    Promise.resolve(pr).then(() => { LOG("suara otomatis diizinkan (aplikasi TV)");
+      let jalan = false; const lanjut = () => { if (jalan) return; jalan = true; aktifkan(); };
+      AUD.onended = lanjut; setTimeout(lanjut, 5000); },
+      (e) => { LOG("suara otomatis ditolak: " + (e && e.name)); if (n < 2) setTimeout(() => coba(n + 1), 4000); });
+  };
+  setTimeout(() => coba(0), 1500);
+}
 { const g = $("#mctl");
   if (g) {
     $("#mPlay").addEventListener("click", tombolPlay); $("#mMin").addEventListener("click", () => aturVol(-0.1)); $("#mPlus").addEventListener("click", () => aturVol(0.1));
@@ -365,7 +384,8 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 wake();
 addEventListener("online", () => { S.online = true; liveChip(); }); addEventListener("offline", () => { S.online = false; liveChip(); });
 // muat ulang otomatis pukul 04.00 agar TV selalu memakai versi terbaru
-setInterval(() => { const h = jamWIB(); if (h >= 4 && h < 4.02 && performance.now() > 120000) location.reload(); }, 50000);
+// (hanya bila situs bisa dijangkau — memuat ulang saat internet putus akan meninggalkan layar galat)
+setInterval(() => { const h = jamWIB(); if (h >= 4 && h < 4.02 && performance.now() > 120000) fetch(location.href, { method: "HEAD", cache: "no-store" }).then((r) => { if (r.ok) location.reload(); }).catch(() => {}); }, 50000);
 
 liveChip();
 if (TES) { diag(); setTimeout(() => { const b = $("#tesBtn"); if (b) b.focus(); }, 500); }
