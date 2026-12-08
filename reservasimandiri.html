@@ -1334,12 +1334,104 @@
     // Ketersediaan tempat lewat fungsi server (tanpa nama/HP tamu), bukan baca langsung koleksi reservations.
     const AVAIL_URL = 'https://asia-southeast2-reservasi-dolan-sawah.cloudfunctions.net/publicAvailability';
     const SUBMIT_URL = 'https://asia-southeast2-reservasi-dolan-sawah.cloudfunctions.net/submitReservation';
-    async function fetchAvailabilityDay(dateVal){
-      const r = await fetch(AVAIL_URL + '?from=' + encodeURIComponent(dateVal) + '&to=' + encodeURIComponent(dateVal), { cache: 'no-store' });
-      if (!r.ok) throw new Error('Ketersediaan gagal (' + r.status + ')');
-      const items = (await r.json()).items || [];
+
+    // --- FALLBACK SEMENTARA (billing GCP mati -> Cloud Run/publicAvailability & submitReservation tidak jalan) ---
+    // Baca/tulis Firestore langsung lewat sesi anonim (izin dibuka khusus untuk ini di firestore.rules: lihat
+    // komentar di match /reservations dan /reservation_requests). HAPUS blok ini setelah billing diperbaiki.
+    const STATUS_BATAL_LOCAL = ["batal", "dibatalkan", "cancel", "cancelled", "canceled", "ditolak", "rejected", "kedaluwarsa"];
+    function isCancelledLocal(x) {
+      return STATUS_BATAL_LOCAL.includes(String(x && x.status != null ? x.status : '').trim().toLowerCase());
+    }
+    let anonAuthReadyRes = null;
+    function ensureAnonAuthRes() {
+      if (!anonAuthReadyRes) {
+        anonAuthReadyRes = auth.currentUser ? Promise.resolve() : auth.signInAnonymously();
+      }
+      return anonAuthReadyRes;
+    }
+    // Hanya terhadap reservasi yang SUDAH DIKONFIRMASI -- tidak bisa melihat permintaan tamu lain yang masih
+    // menunggu persetujuan (privasi: reservation_requests sengaja tidak bisa dibaca sesi anonim). Admin tetap
+    // meninjau manual di 5672231.html sebelum menyetujui, jadi konflik jam yang lolos di sini akan ketahuan di situ.
+    async function fetchAvailabilityViaFirestoreFallback(dateVal) {
+      await ensureAnonAuthRes();
+      const snap = await db.collection('reservations').where('date', '==', dateVal).limit(500).get();
+      const confirmedItems = [];
+      snap.forEach((doc) => {
+        const x = doc.data() || {};
+        if (isCancelledLocal(x) || !x.tempat) return;
+        confirmedItems.push({ tempat: x.tempat, jumlah: x.jumlah, jam: x.jam });
+      });
       const mk = (arr) => ({ size: arr.length, forEach: (fn) => arr.forEach(it => fn({ data: () => it })) });
-      return [mk(items.filter(i => i.kind === 'confirmed')), mk(items.filter(i => i.kind === 'pending'))];
+      return [mk(confirmedItems), mk([])];
+    }
+    async function submitViaFirestoreFallback(payload) {
+      if (payload.website) throw new Error('SERVER_MSG:Permintaan ditolak.'); // honeypot sama seperti server
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.date)) throw new Error('SERVER_MSG:Tanggal tidak valid.');
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(payload.jam)) throw new Error('SERVER_MSG:Jam tidak valid.');
+      if (!Number.isInteger(payload.jumlah) || payload.jumlah < 1 || payload.jumlah > 500) throw new Error('SERVER_MSG:Jumlah orang tidak valid.');
+      const tempat = String(payload.tempat || '').trim();
+      if (!tempat) throw new Error('SERVER_MSG:Tempat tidak valid.');
+      const nama = String(payload.nama || '').trim().slice(0, 80);
+      if (!nama) throw new Error('SERVER_MSG:Nama wajib diisi (maksimal 80 karakter).');
+      if (!isValidPhoneFormat(payload.nomorHp || '')) throw new Error('SERVER_MSG:Nomor HP tidak valid.');
+      const nomorHp = normalizePhone(payload.nomorHp);
+
+      await ensureAnonAuthRes();
+
+      const snap = await db.collection('reservations').where('date', '==', payload.date).limit(500).get();
+      const itemsHariIni = [];
+      let isLantai1FullBooked = false;
+      snap.forEach((doc) => {
+        const x = doc.data() || {};
+        if (isCancelledLocal(x) || !x.tempat) return;
+        itemsHariIni.push(x);
+        if (String(x.tempat).toLowerCase().includes('lantai 1 full blok')) isLantai1FullBooked = true;
+      });
+
+      const tempatLower = tempat.toLowerCase();
+      if (tempatLower.includes('full blok') && payload.jumlah < 200) {
+        throw new Error('SERVER_MSG:Lantai 1 Full Blok hanya untuk minimal 200 orang.');
+      }
+      if (isLantai1FullBooked && (tempatLower.includes('lantai 1 depan') || tempatLower.includes('lantai 1 tengah') || tempatLower.includes('lantai 1 belakang'))) {
+        throw new Error('KAPASITAS_PENUH:Lantai 1 pada tanggal ini sudah dipesan Full Blok. Silakan pilih tempat lain.');
+      }
+      const loc = locationsData.find((l) => l.name === tempat);
+      const capParsed = loc ? parseInt(loc.capacity, 10) : NaN;
+      const capacity = Number.isFinite(capParsed) ? capParsed : 50;
+      const { sisa } = ReservasiCore.sisaKapasitas(itemsHariIni, tempat, payload.jam, capacity);
+      if (sisa < payload.jumlah) {
+        throw new Error('KAPASITAS_PENUH:Tempat "' + tempat + '" pada jam ' + payload.jam + ' sudah tidak tersedia untuk ' + payload.jumlah + ' orang (sisa ' + Math.max(0, sisa) + '). Silakan pilih tempat atau jam lain.');
+      }
+
+      const reqRef = db.collection('reservation_requests').doc();
+      await reqRef.set({
+        date: payload.date,
+        jam: payload.jam,
+        jumlah: payload.jumlah,
+        tempat,
+        nama,
+        nomorHp,
+        tambahan: String(payload.tambahan || '').slice(0, 500),
+        menus: Array.isArray(payload.menus) ? payload.menus.slice(0, 50) : [],
+        status: 'pending',
+        via: 'Web App V10 (fallback billing)',
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      return { ok: true, id: reqRef.id };
+    }
+    // --- akhir blok fallback sementara ---
+
+    async function fetchAvailabilityDay(dateVal){
+      try {
+        const r = await fetch(AVAIL_URL + '?from=' + encodeURIComponent(dateVal) + '&to=' + encodeURIComponent(dateVal), { cache: 'no-store' });
+        if (!r.ok) throw new Error('Ketersediaan gagal (' + r.status + ')');
+        const items = (await r.json()).items || [];
+        const mk = (arr) => ({ size: arr.length, forEach: (fn) => arr.forEach(it => fn({ data: () => it })) });
+        return [mk(items.filter(i => i.kind === 'confirmed')), mk(items.filter(i => i.kind === 'pending'))];
+      } catch (fnErr) {
+        console.warn('publicAvailability gagal, fallback baca Firestore langsung (sementara):', fnErr && fnErr.message);
+        return fetchAvailabilityViaFirestoreFallback(dateVal);
+      }
     }
     // Beberapa jaringan (WiFi kantor/hotel, operator seluler tertentu, proxy) memblokir koneksi
     // streaming WebChannel yang dipakai Firestore. Kalau terblokir, panggilan .get() menggantung
@@ -1897,30 +1989,39 @@
 
       try {
         const paxVal = parseInt(document.getElementById('inputPax').value) || 1;
+        const payload = {
+          date: dateVal,
+          jam: document.getElementById('inputTime').value,
+          jumlah: paxVal,
+          tempat: selectedLocationName,
+          nama: document.getElementById('inputName').value,
+          nomorHp: document.getElementById('inputPhone').value,
+          tambahan: document.getElementById('inputNote').value,
+          menus: Object.entries(selectedMenus).map(([k, v]) => ({ name: k, quantity: v })),
+          website: document.getElementById('inputWebsite').value
+        };
 
-        // Kapasitas, tanggal ditutup, duplikat, dan batas laju diperiksa di server
-        // (satu transaksi) lewat submitReservation -- bukan di browser.
-        const resp = await fetch(SUBMIT_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            date: dateVal,
-            jam: document.getElementById('inputTime').value,
-            jumlah: paxVal,
-            tempat: selectedLocationName,
-            nama: document.getElementById('inputName').value,
-            nomorHp: document.getElementById('inputPhone').value,
-            tambahan: document.getElementById('inputNote').value,
-            menus: Object.entries(selectedMenus).map(([k, v]) => ({ name: k, quantity: v })),
-            website: document.getElementById('inputWebsite').value
-          })
-        });
-        let out = {};
-        try { out = await resp.json(); } catch (_) {}
-        if (!resp.ok) {
-          if (out.code === 'kapasitas_penuh') throw new Error('KAPASITAS_PENUH:' + out.message);
-          if (out.message) throw new Error('SERVER_MSG:' + out.message);
-          throw new Error('Gagal koneksi');
+        let out;
+        try {
+          // Kapasitas, tanggal ditutup, duplikat, dan batas laju diperiksa di server
+          // (satu transaksi) lewat submitReservation -- bukan di browser.
+          const resp = await fetch(SUBMIT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          out = {};
+          try { out = await resp.json(); } catch (_) {}
+          if (!resp.ok) {
+            if (out.code === 'kapasitas_penuh') throw new Error('KAPASITAS_PENUH:' + out.message);
+            if (out.message) throw new Error('SERVER_MSG:' + out.message);
+            throw new Error('Gagal koneksi');
+          }
+        } catch (fnErr) {
+          // Pesan server asli (kapasitas penuh/ditutup/duplikat dll) BUKAN kegagalan koneksi -- jangan fallback, teruskan apa adanya.
+          if (fnErr.message && (fnErr.message.startsWith('KAPASITAS_PENUH:') || fnErr.message.startsWith('SERVER_MSG:'))) throw fnErr;
+          console.warn('submitReservation gagal, fallback simpan langsung ke reservation_requests (sementara):', fnErr && fnErr.message);
+          out = await submitViaFirestoreFallback(payload);
         }
 
         const trackUrl = 'https://www.dolansawah.my.id/reservasi.html?r=' + encodeURIComponent(out.id || '');
