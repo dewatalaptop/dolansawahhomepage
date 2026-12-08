@@ -1470,7 +1470,10 @@
     }
 
     /* ── Start ── */
-    document.addEventListener('DOMContentLoaded', loadData);
+    document.addEventListener('DOMContentLoaded', () => {
+        loadData();
+        openPopup('Website Sedang Dalam Perbaikan', 'Website sedang dalam perbaikan, akan aktif kembali 9 Desember 2026.');
+    });
 </script>
 </body>
 </html>
