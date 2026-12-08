@@ -1470,10 +1470,16 @@
     }
 
     /* ── Start ── */
-    document.addEventListener('DOMContentLoaded', () => {
+    const mulai = () => {
         loadData();
         openPopup('Website Sedang Dalam Perbaikan', 'Website sedang dalam perbaikan, akan aktif kembali 9 Desember 2026.');
-    });
+    };
+    // Script type="module" ditunda browser, jadi DOMContentLoaded bisa sudah lewat duluan.
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', mulai);
+    } else {
+        mulai();
+    }
 </script>
 </body>
 </html>
