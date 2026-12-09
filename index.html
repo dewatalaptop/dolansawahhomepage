@@ -805,8 +805,23 @@
         };
         // FIX #11: pastikan jadwal ada di general
         if (!merged.general.jadwal) merged.general.jadwal = defaultData.general.jadwal;
+        // Storage slidemonitor terkunci billing (Des 2026): gambar yang masih menunjuk ke sana diganti salinan di repo ini.
+        if (merged.gallery.some(diSlidemonitor)) merged.gallery = GALERI_LOKAL;
+        merged.reservationMenu = merged.reservationMenu.map((it) =>
+            diSlidemonitor(it.image) && MENU_LOKAL[it.title] ? { ...it, image: MENU_LOKAL[it.title] } : it);
         return merged;
     }
+
+    const diSlidemonitor = (u) => typeof u === 'string' && u.includes('slidemonitor.firebasestorage.app');
+    const GALERI_LOKAL = ['lantai-1-depan', 'lantai-1-tengah', 'lantai-1-belakang', 'lantai-2', 'lantai-3', 'gubug-3', 'pondok-1', 'pondok-2', 'meeting-room']
+        .map((n) => `assets/galeri/${n}.jpg`);
+    const MENU_LOKAL = {
+        'Paket Prasmanan':     'assets/menu/paket-prasmanan.jpg',
+        'Paket Kembulan':      'assets/menu/paket-kembulan.jpg',
+        'Tumpeng Nasi Kuning': 'assets/menu/tumpeng-nasi-kuning.jpg',
+        'Paket Rantang':       'assets/menu/paket-rantang.jpg',
+        'Paket Ingkung':       'assets/menu/paket-ingkung.jpg',
+    };
 
     function setLoadingProgress(pct) {
         document.querySelector('.loading-fill').style.width  = pct + '%';
