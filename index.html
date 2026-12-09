@@ -811,10 +811,10 @@
             diSlidemonitor(it.image) && MENU_LOKAL[it.title] ? { ...it, image: MENU_LOKAL[it.title] } : it);
         const B = 'assets/beranda/';
         const g = merged.general;
-        if (diSlidemonitor(g.headerImage))    g.headerImage    = B + 'header.jpg';
+        if (diSlidemonitor(g.headerImage))    g.headerImage    = B + (window.matchMedia('(min-width: 700px)').matches ? 'header-lebar.jpg' : 'header.jpg');
         if (diSlidemonitor(g.overlayImage))   g.overlayImage   = B + 'logo-overlay.png';
         if (diSlidemonitor(g.memberBtnImage)) g.memberBtnImage = B + 'member.png';
-        if (merged.slideshow.some(diSlidemonitor)) merged.slideshow = [1, 2, 3, 4, 5].map((n) => `${B}slide-${n}.jpg`);
+        if (merged.slideshow.some(diSlidemonitor)) merged.slideshow = [1, 2, 3, 4, 5, 6, 7].map((n) => `${B}slide-${n}.jpg`);
         merged.jeepPackages = merged.jeepPackages.map((p, i) =>
             diSlidemonitor(p.image) ? { ...p, image: `${B}jeep-${(i % 3) + 1}.jpg` } : p);
         const pj = merged.menuPopups && merged.menuPopups.jeep;
