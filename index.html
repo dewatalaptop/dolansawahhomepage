@@ -583,8 +583,8 @@
     /* ============================================================
        CACHE CONFIG
        ============================================================ */
-    const CACHE_KEY    = 'ds_config_v4';
-    const CACHE_TS_KEY = 'ds_config_v4_ts';
+    const CACHE_KEY    = 'ds_config_v5';
+    const CACHE_TS_KEY = 'ds_config_v5_ts';
     const CACHE_TTL_MS = 12 * 60 * 60 * 1000; // FIX #10: naik ke 12 jam
 
     const app     = initializeApp(firebaseConfig);
@@ -768,8 +768,9 @@
         setLoadingProgress(40);
         try {
             const docSnap = await getDoc(doc(db, "website_data", "master_config_v4"));
-            globalConfig  = mergeWithDefaults(docSnap.exists() ? docSnap.data() : defaultData);
-            writeCache(globalConfig);
+            const mentah   = docSnap.exists() ? docSnap.data() : defaultData;
+            globalConfig  = mergeWithDefaults(mentah);
+            writeCache(mentah); // data mentah: penggantian gambar di mergeWithDefaults selalu terbaru
             setLoadingProgress(85);
 
             // FIX #9: wrap render in try/catch
@@ -1130,8 +1131,9 @@
         clearCache();
         try {
             const docSnap = await getDoc(doc(db, "website_data", "master_config_v4"));
-            globalConfig  = mergeWithDefaults(docSnap.exists() ? docSnap.data() : defaultData);
-            writeCache(globalConfig);
+            const mentah   = docSnap.exists() ? docSnap.data() : defaultData;
+            globalConfig  = mergeWithDefaults(mentah);
+            writeCache(mentah); // data mentah: penggantian gambar di mergeWithDefaults selalu terbaru
             renderWebsite(globalConfig);
             generateAdminForm();
             alert("✅ Cache dihapus & data terbaru berhasil dimuat dari server.");
