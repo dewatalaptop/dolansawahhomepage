@@ -60,6 +60,8 @@ function buatRuang(id) {
   const WARNA_DAUN = ['#8fd36f', '#6cbf5a', '#b9dd6a', '#f2c36b', '#7cc98a', '#e8a95c', '#9ad77c'];
   const daun = WARNA_DAUN.map((w, i) =>
     `<i style="--y:${10 + (i * 23) % 62}vh;--d:${17 + (i * 5) % 12}s;--t:-${(i * 4.1).toFixed(1)}s;--w:${w};--u:${9 + (i * 3) % 7}px"><b></b></i>`).join('');
+  const kunang = Array.from({ length: 10 }, (_, i) =>
+    `<i style="--x:${(i * 41 + 7) % 96}%;--y:${8 + (i * 29) % 70}%;--d:${5 + (i * 3) % 6}s;--t:-${(i * 1.7).toFixed(1)}s"></i>`).join('');
   const burung = '<svg viewBox="0 0 120 50"><g class="d3-sayap"><path d="M0 14 Q7 6 14 14 Q21 6 28 14"/></g>'
     + '<g class="d3-sayap s2" transform="translate(40 20)"><path d="M0 10 Q6 3 12 10 Q18 3 24 10"/></g>'
     + '<g class="d3-sayap s3" transform="translate(78 4)"><path d="M0 9 Q5 3 10 9 Q15 3 20 9"/></g></svg>';
@@ -72,7 +74,10 @@ function buatRuang(id) {
     <div class="d3-angin"><div class="d3-hembus d3-h1">${hembus}</div><div class="d3-hembus d3-h2">${hembus}</div><div class="d3-hembus d3-h3">${hembus}</div></div>
     <div class="d3-butir">${butir}</div>
     <div class="d3-sawah"><div class="d3-ombak d3-o1"></div><div class="d3-ombak d3-o2"></div><div class="d3-ombak d3-o3"></div></div>
-    <div class="d3-daun">${daun}</div>`;
+    <div class="d3-daun">${daun}</div>
+    <div class="d3-kabut"><i></i><i></i></div>
+    <div class="d3-bintang"><i></i><i></i></div>
+    <div class="d3-kunang">${kunang}</div>`;
   return r;
 }
 document.body.insertBefore(buatRuang('d3-ruang'), document.body.firstChild);
@@ -160,6 +165,9 @@ const N = URUTAN_TAB.length;
 const idxTab = (t) => Math.max(0, URUTAN_TAB.indexOf(t));
 
 let posRoda = idxTab(tabAktif), posTarget = posRoda, rafRoda = 0;
+// Getar halus seperti memutar kenop (HP Android; iPhone/Safari mengabaikan dengan aman)
+let kenopTerakhir = Math.round(posRoda);
+const getar = (ms) => { try { if (sentuh && efekHidup && navigator.vibrate) navigator.vibrate(ms); } catch (_) {} };
 const spasiRoda = () => batas((roda.clientWidth || 360) / 7.6, 80, 158);
 function tataRoda() {
   const s = spasiRoda();
@@ -210,6 +218,8 @@ panggung.addEventListener('pointermove', (e) => {
   }
   posRoda = posTarget = batas(tarik.p - dx / spasiRoda(), -0.45, N - 0.55);
   tataRoda();
+  const kenop = Math.round(batas(posRoda, 0, N - 1));
+  if (kenop !== kenopTerakhir) { kenopTerakhir = kenop; getar(6); }
   tarik.jejak.push([performance.now(), e.clientX]);
   if (tarik.jejak.length > 6) tarik.jejak.shift();
 });
@@ -325,6 +335,8 @@ window.switchTab = function (tabId, el) {
     baru._d3t = setTimeout(() => baru.classList.remove('d3-masuk'), 800);
   }
   segarkanJudul(true);
+  kenopTerakhir = URUTAN_TAB.indexOf(tabId);
+  getar(12);
   dasar = null;                                   // pusatkan ulang gyro di slide baru
   return hasil;
 };
@@ -507,6 +519,95 @@ if (mouse && !gerakDikurangi) {
     kartuAktif = k;
   }, { passive: true });
   document.addEventListener('pointerleave', lepas);
+}
+
+// ════════════════════════════════════════════════════════════════════
+// 7b. SUASANA MENGIKUTI JAM: pagi / siang / sore / malam (body[data-waktu])
+//     Uji cepat: tambahkan ?waktu=malam (atau pagi/siang/sore) di alamat.
+// ════════════════════════════════════════════════════════════════════
+const WAKTU_PAKSA = new URLSearchParams(location.search).get('waktu');
+function waktuSekarang(j) { return j >= 5 && j < 10 ? 'pagi' : j >= 10 && j < 15 ? 'siang' : j >= 15 && j < 18 ? 'sore' : 'malam'; }
+function terapkanWaktu() {
+  const w = /^(pagi|siang|sore|malam)$/.test(WAKTU_PAKSA || '') ? WAKTU_PAKSA : waktuSekarang(new Date().getHours());
+  if (document.body.dataset.waktu !== w) document.body.dataset.waktu = w;
+}
+terapkanWaktu();
+setInterval(terapkanWaktu, 60000);
+
+// ════════════════════════════════════════════════════════════════════
+// 7c. BURUNG PENGANTAR: saat permintaan baru masuk, kuntul membawa amplop
+//     terbang ke kartu Inbox di roda → kartu bergetar & angka naik.
+//     Uji manual dari konsol: window.d3UjiBurung()
+// ════════════════════════════════════════════════════════════════════
+let siapBurung = false, pendingLalu = null;
+new MutationObserver(() => {                       // abaikan muatan data pertama setelah login
+  if (main.style.display !== 'none' && !siapBurung && !kirimBurung._t) kirimBurung._t = setTimeout(() => { siapBurung = true; }, 7000);
+}).observe(main, { attributes: true, attributeFilter: ['style'] });
+
+function kirimBurung(jumlahBaru) {
+  const kartu = $('.d3-rk[data-ke="inbox"]', roda);
+  if (!efekHidup || !kartu || document.hidden) return;
+  const tandai = () => {
+    kartu.classList.remove('d3-terima'); void kartu.offsetWidth; kartu.classList.add('d3-terima');
+    setTimeout(() => kartu.classList.remove('d3-terima'), 1600);
+    const gel = document.createElement('div');
+    gel.className = 'd3-gelembung';
+    gel.textContent = jumlahBaru > 1 ? `+${jumlahBaru} permintaan baru` : '+1 permintaan baru';
+    const r = kartu.getBoundingClientRect();
+    gel.style.left = (r.left + r.width / 2) + 'px'; gel.style.top = (r.top - 8) + 'px';
+    document.body.appendChild(gel);
+    setTimeout(() => gel.remove(), 3200);
+    getar([10, 60, 10]);
+  };
+  if (gerakDikurangi) { tandai(); return; }
+  const b = document.createElement('div');
+  b.className = 'd3-kurir';
+  b.innerHTML = '<img src="assets/dasbor3d/burung-amplop.png?v=1" alt="" draggable="false">';
+  document.body.appendChild(b);
+  const r = kartu.getBoundingClientRect();
+  const tx = r.left + r.width / 2 - 40, ty = r.top - 54;      // paruh/amplop tepat di atas kartu
+  const sx = -120, sy = Math.max(40, ty - innerHeight * 0.45);
+  const ex = innerWidth + 120, ey = sy - 40;
+  const anim = b.animate([
+    { transform: `translate(${sx}px,${sy}px) scale(.8)`, offset: 0 },
+    { transform: `translate(${(sx + tx) / 2}px,${Math.min(sy, ty) - 60}px) scale(.95)`, offset: 0.3 },
+    { transform: `translate(${tx}px,${ty}px) scale(1)`, offset: 0.55 },
+    { transform: `translate(${tx + 6}px,${ty - 4}px) scale(1)`, offset: 0.66 },
+    { transform: `translate(${ex}px,${ey}px) scale(.85)`, offset: 1 },
+  ], { duration: 3600, easing: 'ease-in-out' });
+  setTimeout(tandai, 3600 * 0.6);
+  anim.onfinish = anim.oncancel = () => b.remove();
+}
+window.d3UjiBurung = () => kirimBurung(1);
+const elPending = $('#stat-pending');
+if (elPending) new MutationObserver(() => {
+  const v = parseInt(elPending.textContent, 10);
+  if (Number.isNaN(v)) return;
+  if (siapBurung && pendingLalu != null && v > pendingLalu) kirimBurung(v - pendingLalu);
+  pendingLalu = v;
+}).observe(elPending, { childList: true, characterData: true, subtree: true });
+
+// ════════════════════════════════════════════════════════════════════
+// 7d. INBOX KOSONG → petani santai ngopi di gubuk
+// ════════════════════════════════════════════════════════════════════
+const kosong = $('#inbox-empty');
+if (kosong) {
+  const ilus = document.createElement('div');
+  ilus.className = 'd3-santai-ilus';
+  ilus.innerHTML = `<img src="assets/dasbor3d/gubuk-santai.png?v=1" alt="Petani santai ngopi di gubuk" loading="lazy" decoding="async">
+    <b class="d3-santai-judul">Semua beres!</b><span class="d3-santai-ket"></span>`;
+  kosong.appendChild(ilus);
+  const periksa = () => {
+    const teks = ($('p', kosong)?.textContent || '').trim();
+    const santai = kosong.style.display !== 'none' && /^(Inbox kosong|Semua sudah dichat)/.test(teks);
+    kosong.classList.toggle('d3-santai', santai);
+    const ket = teks.startsWith('Inbox') ? 'Belum ada permintaan baru. Waktunya ngopi dulu ☕'
+      : 'Semua permintaan sudah dichat. Tinggal menunggu balasan tamu 🌾';
+    const elKet = $('.d3-santai-ket', ilus);
+    if (santai && elKet.textContent !== ket) elKet.textContent = ket;      // hindari putaran observer
+  };
+  new MutationObserver(periksa).observe(kosong, { attributes: true, attributeFilter: ['style'], childList: true, subtree: true, characterData: true });
+  periksa();
 }
 
 // ════════════════════════════════════════════════════════════════════

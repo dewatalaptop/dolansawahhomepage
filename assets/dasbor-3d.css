@@ -364,6 +364,70 @@ body.d3-hidup #login-overlay .login-box {
 }
 @keyframes d3DaunPutar { from { transform: rotate3d(1, .6, .3, 0deg); } to { transform: rotate3d(1, .6, .3, 360deg); } }
 
+/* ── SUASANA MENGIKUTI JAM (body[data-waktu]) ──────────────────── */
+.d3-ruang { transition: background 2s; }
+.d3-kabut, .d3-bintang, .d3-kunang { position: absolute; inset: 0; opacity: 0; transition: opacity 2s; pointer-events: none; }
+.d3-kunang, .d3-bintang { display: none; }
+/* Pagi: langit fajar oranye lembut + kabut tipis di atas sawah */
+body[data-waktu="pagi"] .d3-ruang { background: linear-gradient(180deg, #ffe3c8 0%, #fdeedd 30%, #eef7ee 66%, #f7f6e6 100%); }
+body[data-waktu="pagi"] .d3-mentari { right: auto; left: -10vmax; top: -6vmax;
+  background: radial-gradient(closest-side, rgba(255,226,170,.98), rgba(255,196,140,.55) 40%, rgba(255,196,140,0) 72%); }
+body[data-waktu="pagi"] .d3-kabut { opacity: 1; }
+.d3-kabut i {
+  position: absolute; left: -20%; width: 140%; height: 16vh; bottom: 18vh; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,255,255,.75), rgba(255,255,255,0));
+  will-change: transform; animation: d3Kabut 40s ease-in-out infinite alternate;
+}
+.d3-kabut i + i { bottom: 8vh; height: 12vh; opacity: .8; animation-duration: 55s; animation-direction: alternate-reverse; }
+@keyframes d3Kabut { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
+/* Sore: keemasan */
+body[data-waktu="sore"] .d3-ruang { background: linear-gradient(180deg, #ffd7b0 0%, #ffe6c9 34%, #fbefd8 64%, #f4ecd6 100%); }
+body[data-waktu="sore"] .d3-mentari { top: 8vh; right: -8vmax;
+  background: radial-gradient(closest-side, rgba(255,200,120,.98), rgba(255,160,100,.5) 40%, rgba(255,160,100,0) 72%); }
+body[data-waktu="sore"] .d3-awan { filter: sepia(.35) saturate(1.6) hue-rotate(-12deg); }
+body[data-waktu="sore"] .d3-o1 { background: linear-gradient(180deg, rgba(200,214,150,.55), rgba(200,214,150,.15)); }
+body[data-waktu="sore"] .d3-o2 { background: linear-gradient(180deg, rgba(150,190,130,.5), rgba(150,190,130,.2)); }
+/* Malam: biru senja yang lembut (tidak gelap pekat), bulan, bintang, kunang-kunang */
+body[data-waktu="malam"] { background: #33476e; }
+body[data-waktu="malam"] .d3-ruang { background: linear-gradient(180deg, #2b3d66 0%, #3c5583 40%, #5a7aa0 75%, #6f8fa8 100%); }
+body[data-waktu="malam"] .d3-mentari { width: 22vmax; height: 22vmax; right: 6vw; top: 4vh;
+  background: radial-gradient(closest-side, #fbf7e6 0 34%, rgba(240,240,255,.35) 38%, rgba(220,230,255,0) 72%); }
+body[data-waktu="malam"] .d3-cahaya { opacity: .35; }
+body[data-waktu="malam"] .d3-awan { opacity: .22; }
+body[data-waktu="malam"] .d3-burung, body[data-waktu="malam"] .d3-butir, body[data-waktu="malam"] .d3-hembus { display: none; }
+body[data-waktu="malam"] .d3-daun { opacity: .45; }
+body[data-waktu="malam"] .d3-o1 { background: linear-gradient(180deg, rgba(70,120,120,.6), rgba(70,120,120,.25)); }
+body[data-waktu="malam"] .d3-o2 { background: linear-gradient(180deg, rgba(50,100,100,.6), rgba(50,100,100,.3)); }
+body[data-waktu="malam"] .d3-o3 { background: linear-gradient(180deg, rgba(40,86,86,.6), rgba(40,86,86,.4)); }
+body[data-waktu="malam"] .d3-bintang, body[data-waktu="malam"] .d3-kunang { display: block; opacity: 1; }
+body[data-waktu="malam"] .d3-pm-tanah { background: linear-gradient(180deg, rgba(92,140,130,.9), rgba(70,118,108,.97) 45%); }
+body[data-waktu="malam"] .d3-pm-depan { background: linear-gradient(180deg, rgba(58,104,94,.85), rgba(46,92,82,.95)); }
+body[data-waktu="malam"] .d3-bajak-sprite { filter: brightness(.72) saturate(.8) drop-shadow(0 0 6px rgba(255,240,180,.25)); }
+body[data-waktu="malam"] .d3-roda-alas { background: radial-gradient(closest-side, rgba(255,250,220,.5), rgba(255,250,220,.12) 60%, transparent); }
+body.d3-hidup[data-waktu="malam"] .section.active, body.d3-hidup[data-waktu="malam"] .section.d3-keluar { background: linear-gradient(180deg, rgba(255,255,255,.97), rgba(246,250,252,.95)); }
+body.d3-hidup[data-waktu="malam"] #d3-hud { background: linear-gradient(135deg, rgba(255,255,255,.95), rgba(236,246,250,.92)); }
+.d3-bintang i {
+  position: absolute; left: 0; top: 0; width: 2px; height: 2px; border-radius: 50%; background: #fff;
+  box-shadow: 8vw 6vh #fff, 17vw 14vh rgba(255,255,255,.8), 26vw 4vh #fff, 34vw 22vh rgba(255,255,255,.7), 43vw 9vh #fff,
+    52vw 17vh rgba(255,255,255,.8), 61vw 5vh #fff, 70vw 25vh rgba(255,255,255,.7), 79vw 12vh #fff, 88vw 20vh rgba(255,255,255,.8),
+    95vw 7vh #fff, 12vw 30vh rgba(255,255,255,.6), 47vw 33vh rgba(255,255,255,.6), 66vw 36vh rgba(255,255,255,.5);
+  animation: d3Kerlip 4s ease-in-out infinite;
+}
+.d3-bintang i + i { transform: translate(4vw, 3vh); animation-delay: -2s; animation-duration: 5s; }
+@keyframes d3Kerlip { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.d3-kunang i {
+  position: absolute; left: var(--x); bottom: var(--y); width: 5px; height: 5px; border-radius: 50%;
+  background: #fff6a8; box-shadow: 0 0 10px 3px rgba(255,240,140,.75);
+  max-height: 30vh; will-change: transform, opacity;
+  animation: d3Kunang var(--d) ease-in-out infinite alternate; animation-delay: var(--t);
+}
+.d3-kunang { top: auto; height: 34vh; }
+@keyframes d3Kunang {
+  0%   { transform: translate(0, 0); opacity: .2; }
+  40%  { opacity: 1; }
+  100% { transform: translate(26px, -22px); opacity: .3; }
+}
+
 /* ── RODA MENU (carousel 3D, satu-satunya navigasi) ────────────── */
 #d3-roda { display: none; }
 body.d3-hidup #d3-roda {
@@ -456,6 +520,43 @@ body.d3-hidup.d3-modal-buka #d3-roda { opacity: 0; visibility: hidden; }
   .d3-bajak { width: 150px; bottom: calc(108px + env(safe-area-inset-bottom)); }
 }
 
+/* ── BURUNG PENGANTAR (reservasi baru) ─────────────────────────── */
+.d3-kurir { position: fixed; left: 0; top: 0; z-index: 950; width: 82px; aspect-ratio: 164 / 160; overflow: hidden; pointer-events: none; will-change: transform;
+  filter: drop-shadow(0 8px 8px rgba(40,80,90,.18)); }
+.d3-kurir img { display: block; width: 200%; height: 100%; animation: d3KurirKepak .32s steps(2) infinite; }
+@keyframes d3KurirKepak { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+.d3-rk.d3-terima { animation: d3Terima 1.2s var(--d3-halus); }
+.d3-rk.d3-terima .d3-rk-ikon { animation: d3TerimaIkon 1.2s var(--d3-pegas); }
+@keyframes d3Terima {
+  0%, 100% { box-shadow: 0 10px 22px rgba(34,92,84,.16); }
+  20% { box-shadow: 0 0 0 6px rgba(255,190,90,.45), 0 16px 30px rgba(240,160,60,.35); }
+}
+@keyframes d3TerimaIkon {
+  0% { transform: none; } 15% { transform: translateY(-8px) rotate(-12deg) scale(1.15); }
+  30% { transform: translateY(-8px) rotate(10deg) scale(1.15); } 45% { transform: translateY(-4px) rotate(-6deg); } 100% { transform: none; }
+}
+.d3-gelembung {
+  position: fixed; z-index: 960; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
+  padding: 7px 12px; border-radius: 999px; font-size: .78rem; font-weight: 800; color: #9a5a10;
+  background: #fff4dd; border: 1px solid #ffd79a; box-shadow: 0 10px 22px rgba(160,100,30,.2);
+  animation: d3Gelembung 3.2s var(--d3-halus) both;
+}
+@keyframes d3Gelembung {
+  0% { opacity: 0; transform: translate(-50%, -60%) scale(.7); } 12% { opacity: 1; transform: translate(-50%, -100%) scale(1.05); }
+  20% { transform: translate(-50%, -100%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -150%); }
+}
+
+/* ── INBOX KOSONG: petani santai di gubuk ──────────────────────── */
+.d3-santai-ilus { display: none; }
+body.d3-hidup #inbox-empty.d3-santai > i, body.d3-hidup #inbox-empty.d3-santai > p { display: none; }
+body.d3-hidup #inbox-empty.d3-santai .d3-santai-ilus {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0 18px; text-align: center;
+}
+.d3-santai-ilus img { width: min(300px, 78vw); height: auto; animation: d3Santai 6s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes d3Santai { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-5px) scale(1.012); } }
+.d3-santai-judul { font-size: 1.25rem; font-weight: 800; color: var(--d3-teks); margin-top: 6px; }
+.d3-santai-ket { font-size: .9rem; color: var(--d3-redup); max-width: 360px; }
+
 /* ── HP & LAYAR PENDEK ─────────────────────────────────────────── */
 @media (max-width: 768px), (max-height: 560px) and (orientation: landscape) and (pointer: coarse) {
   body.d3-hidup .main-content { padding: 14px max(12px, env(safe-area-inset-right)) calc(150px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
@@ -489,7 +590,7 @@ body.d3-hidup .d3-saklar { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .d3-mentari, .d3-cahaya, .d3-awan, .d3-butir i, .d3-ombak, .d3-pindai, .d3-chip.panas,
   .d3-burung, .d3-burung svg, .d3-sayap, .d3-hembus, .d3-daun i, .d3-daun b, .d3-pm-tanah, .d3-pm-depan, .d3-padi,
-  .d3-bajak, .d3-bajak-balik, .d3-bajak-sprite img,
+  .d3-bajak, .d3-bajak-balik, .d3-bajak-sprite img, .d3-santai-ilus img, .d3-kurir img, .d3-kabut i, .d3-bintang i, .d3-kunang i,
   .d3-judul.ganti .d3-judul-ikon, .d3-judul.ganti .d3-judul-teks,
   body.d3-hidup #login-overlay .login-box,
   body.d3-hidup .section.d3-masuk, body.d3-hidup .section.d3-masuk > * { animation: none !important; }
