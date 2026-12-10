@@ -3,8 +3,10 @@
 //  • Tiap menu = "slide" panel kaca; pindah menu berputar 3D (maju/mundur).
 //  • HP: geser kiri/kanan untuk pindah slide (panel ikut jari), gyro memiringkan
 //    kartu, HUD & latar (paralaks). Desktop: kursor menggantikan gyro, panah ← →.
-//  • Ikhtisar "Semua menu": carousel kartu 3D dengan angka langsung.
-//  • Latar cerah menenangkan: mentari bernapas, awan, ombak sawah, serbuk melayang (CSS murni).
+//  • v4: SATU navigasi saja — "roda menu" carousel 3D di bawah layar (geser/ketuk/
+//    roda mouse). Sidebar, dok & ikhtisar lama disembunyikan saat efek hidup.
+//  • Latar cerah menenangkan (CSS murni): mentari, awan, burung, angin, daun terbang,
+//    ombak sawah, serbuk; kerbau & petani membajak di pematang di belakang roda.
 // Logika data tidak disentuh: switchTab asli hanya dibungkus. Semua efek bisa
 // dimatikan lewat tombol "Efek 3D" (tersimpan per perangkat).
 // ════════════════════════════════════════════════════════════════════
@@ -53,14 +55,24 @@ function buatRuang(id) {
   r.className = 'd3-ruang';
   if (id) r.id = id;
   r.setAttribute('aria-hidden', 'true');
-  const butir = Array.from({ length: 14 }, (_, i) =>
+  const butir = Array.from({ length: 12 }, (_, i) =>
     `<i style="--x:${(i * 37 + 11) % 100}%;--d:${16 + (i * 7) % 14}s;--t:-${(i * 5.3) % 20}s;--s:${4 + (i * 3) % 6}px"></i>`).join('');
+  const WARNA_DAUN = ['#8fd36f', '#6cbf5a', '#b9dd6a', '#f2c36b', '#7cc98a', '#e8a95c', '#9ad77c'];
+  const daun = WARNA_DAUN.map((w, i) =>
+    `<i style="--y:${10 + (i * 23) % 62}vh;--d:${17 + (i * 5) % 12}s;--t:-${(i * 4.1).toFixed(1)}s;--w:${w};--u:${9 + (i * 3) % 7}px"><b></b></i>`).join('');
+  const burung = '<svg viewBox="0 0 120 50"><g class="d3-sayap"><path d="M0 14 Q7 6 14 14 Q21 6 28 14"/></g>'
+    + '<g class="d3-sayap s2" transform="translate(40 20)"><path d="M0 10 Q6 3 12 10 Q18 3 24 10"/></g>'
+    + '<g class="d3-sayap s3" transform="translate(78 4)"><path d="M0 9 Q5 3 10 9 Q15 3 20 9"/></g></svg>';
+  const hembus = '<svg viewBox="0 0 320 40" preserveAspectRatio="none"><path d="M0 24 C60 6 110 36 170 20 S270 8 320 22"/></svg>';
   r.innerHTML = `
     <div class="d3-mentari"></div>
     <div class="d3-cahaya d3-c1"></div><div class="d3-cahaya d3-c2"></div><div class="d3-cahaya d3-c3"></div>
     <div class="d3-awan d3-a1"></div><div class="d3-awan d3-a2"></div><div class="d3-awan d3-a3"></div>
+    <div class="d3-burung d3-b1">${burung}</div><div class="d3-burung d3-b2">${burung}</div>
+    <div class="d3-angin"><div class="d3-hembus d3-h1">${hembus}</div><div class="d3-hembus d3-h2">${hembus}</div><div class="d3-hembus d3-h3">${hembus}</div></div>
     <div class="d3-butir">${butir}</div>
-    <div class="d3-sawah"><div class="d3-ombak d3-o1"></div><div class="d3-ombak d3-o2"></div><div class="d3-ombak d3-o3"></div></div>`;
+    <div class="d3-sawah"><div class="d3-ombak d3-o1"></div><div class="d3-ombak d3-o2"></div><div class="d3-ombak d3-o3"></div></div>
+    <div class="d3-daun">${daun}</div>`;
   return r;
 }
 document.body.insertBefore(buatRuang('d3-ruang'), document.body.firstChild);
@@ -87,10 +99,10 @@ hud.innerHTML = `
       <div class="d3-penghitung"><b class="d3-no">01</b><span>/ ${String(URUTAN_TAB.length).padStart(2, '0')}</span></div>
       <button type="button" class="d3-panah" data-arah="1" aria-label="Menu berikutnya"><i class="fas fa-chevron-right"></i></button>
     </div>
-    <div class="d3-titik">${URUTAN_TAB.map((t) => `<button type="button" data-ke="${t}" aria-label="${LABEL[t]}" title="${LABEL[t]}"></button>`).join('')}</div>
     <div class="d3-hud-alat">
-      <button type="button" class="d3-alat" data-alat="ikhtisar" title="Semua menu (tampilan 3D)"><i class="fas fa-layer-group"></i><span>Semua menu</span></button>
       <button type="button" class="d3-alat" data-alat="gyro" title="Gyro: miringkan HP untuk efek 3D"><i class="fas fa-mobile-screen"></i><span>Gyro</span></button>
+      <button type="button" class="d3-alat" data-alat="efek" title="Matikan efek 3D (kembali ke tampilan biasa dengan menu samping)"><i class="fas fa-cube"></i><span>3D</span></button>
+      <button type="button" class="d3-alat d3-alat-keluar" data-alat="keluar" title="Logout"><i class="fas fa-sign-out-alt"></i><span>Keluar</span></button>
     </div>
   </div>
   <div class="d3-pindai"></div>`;
@@ -98,13 +110,13 @@ main.insertBefore(hud, main.firstChild);
 if (!sentuh) $('[data-alat="gyro"]', hud).hidden = true;
 
 $$('.d3-panah', hud).forEach((b) => b.addEventListener('click', () => geser(+b.dataset.arah)));
-$$('.d3-titik button', hud).forEach((b) => b.addEventListener('click', () => keTab(b.dataset.ke)));
 $('[data-chip="pending"]', hud).addEventListener('click', () => keTab('inbox'));
-$('[data-alat="ikhtisar"]', hud).addEventListener('click', () => bukaIkhtisar());
+$('[data-alat="efek"]', hud).addEventListener('click', () => terapkanEfek(false, true));
+$('[data-alat="keluar"]', hud).addEventListener('click', () => window.handleLogout && window.handleLogout());
 $('[data-alat="gyro"]', hud).addEventListener('click', () => aturGyro(!gyroHidup, true));
 
 // ════════════════════════════════════════════════════════════════════
-// 3. SIDEBAR: penanda meluncur + saklar efek
+// 3. SAKLAR "Efek 3D" di sidebar (hanya terlihat saat efek mati → untuk menyalakan lagi)
 // ════════════════════════════════════════════════════════════════════
 const saklar = document.createElement('button');
 saklar.type = 'button';
@@ -114,42 +126,139 @@ saklar.innerHTML = '<span><i class="fas fa-cube"></i>&nbsp; Efek 3D</span><span 
 $('.sidebar-footer').insertBefore(saklar, $('.sidebar-footer').firstChild);
 saklar.addEventListener('click', () => terapkanEfek(!efekHidup, true));
 
-const navMenu = $('.nav-menu');
-const peluncur = document.createElement('div');
-peluncur.className = 'd3-peluncur';
-navMenu.insertBefore(peluncur, navMenu.firstChild);
-navMenu.classList.add('d3-ada-peluncur');
-function geserPeluncur() {
-  const el = $('.nav-item.active', navMenu);
-  if (!el || !el.offsetHeight) return;
-  peluncur.style.left = el.offsetLeft + 'px';
-  peluncur.style.width = el.offsetWidth + 'px';
-  peluncur.style.height = el.offsetHeight + 'px';
-  peluncur.style.transform = `translateY(${el.offsetTop}px)`;
-  peluncur.classList.add('siap');
+// ════════════════════════════════════════════════════════════════════
+// 4. RODA MENU — satu-satunya navigasi: carousel 3D di bawah layar,
+//    berdiri di atas pematang sawah (kerbau & petani membajak di belakangnya).
+//    Ketuk kartu = buka. Geser kiri/kanan = putar roda, lepas = buka kartu depan.
+// ════════════════════════════════════════════════════════════════════
+const KERBAU = `<svg viewBox="0 0 170 72" class="d3-bajak-svg">
+  <g class="d3-petani">
+    <path class="d3-kaki-p k1" d="M30 46 L26 66"/><path class="d3-kaki-p k2" d="M31 46 L36 66"/>
+    <path d="M32 30 L30 47"/><path d="M32 33 L44 41"/>
+    <circle cx="33" cy="25" r="4.2" class="isi"/>
+    <path d="M20 23 L33 14 L46 23 Z" class="isi caping"/>
+  </g>
+  <path class="d3-tali" d="M44 41 L50 58 M46 50 L83 38"/>
+  <path class="d3-mata-bajak" d="M47 56 L56 64"/>
+  <g class="d3-kerbau">
+    <path class="d3-kaki-k k1" d="M84 44 L83 66"/><path class="d3-kaki-k k2" d="M93 46 L94 66"/>
+    <path class="d3-kaki-k k3" d="M114 46 L113 66"/><path class="d3-kaki-k k4" d="M123 44 L125 66"/>
+    <g class="d3-badan">
+      <path class="isi" d="M80 36 C80 25 96 22 108 23 C121 24 131 27 132 37 C133 47 121 50 106 50 C92 50 80 47 80 36 Z"/>
+      <path class="isi" d="M128 31 C134 28 141 31 143 37 C145 43 144 48 139 49 C134 50 130 45 129 40 Z"/>
+      <path class="tanduk" d="M134 30 C128 21 120 20 116 24"/>
+      <path d="M80 34 C75 38 75 46 77 51"/>
+    </g>
+  </g>
+</svg>`;
+
+const roda = document.createElement('nav');
+roda.id = 'd3-roda';
+roda.setAttribute('aria-label', 'Menu utama');
+roda.innerHTML = `
+  <div class="d3-pematang" aria-hidden="true">
+    <div class="d3-pm-tanah"></div>
+    <div class="d3-bajak"><div class="d3-bajak-balik">${KERBAU}</div></div>
+    <div class="d3-pm-depan"></div>
+    <div class="d3-padi"></div>
+  </div>
+  <div class="d3-roda-panggung">
+    <div class="d3-roda-alas" aria-hidden="true"></div>
+    ${URUTAN_TAB.map((t) => `
+    <button type="button" class="d3-rk" data-ke="${t}" title="${judulDari(t)} — ${KET[t]}">
+      <span class="d3-rk-ikon"><i class="${ikonDari(t)}"></i></span>
+      <span class="d3-rk-nama">${LABEL[t]}</span>
+      <span class="d3-rk-badge"></span>
+    </button>`).join('')}
+  </div>`;
+document.body.appendChild(roda);
+const panggung = $('.d3-roda-panggung', roda);
+const kartuRoda = $$('.d3-rk', roda);
+const N = URUTAN_TAB.length;
+const idxTab = (t) => Math.max(0, URUTAN_TAB.indexOf(t));
+
+let posRoda = idxTab(tabAktif), posTarget = posRoda, rafRoda = 0;
+const spasiRoda = () => batas((roda.clientWidth || 360) / 7.6, 80, 158);
+function tataRoda() {
+  const s = spasiRoda();
+  kartuRoda.forEach((k, i) => {
+    const o = i - posRoda, a = Math.abs(o), dekat = Math.max(0, 1 - a);
+    const x = o * s * (1 - Math.min(a, 3) * 0.045);
+    k.style.transform = `translate3d(${x.toFixed(1)}px,${(-dekat * 12).toFixed(1)}px,${(-a * 46).toFixed(1)}px) rotateY(${batas(-o * 26, -66, 66).toFixed(2)}deg) scale(${(1 + dekat * 0.16).toFixed(3)})`;
+    k.style.opacity = a > 6.5 ? '0' : (1 - Math.min(a, 4) * 0.11).toFixed(3);
+    k.style.zIndex = String(60 - Math.round(a * 10));
+    k.style.setProperty('--dekat', dekat.toFixed(3));
+    k.classList.toggle('depan', a < 0.5);
+    k.tabIndex = 0;
+  });
 }
-addEventListener('resize', geserPeluncur);
-new MutationObserver(() => requestAnimationFrame(geserPeluncur)).observe($('#sidebar'), { attributes: true, attributeFilter: ['class'] });
+let waktuRoda = 0;
+function animRoda(t) {
+  rafRoda = 0;
+  const dt = waktuRoda ? Math.min(t - waktuRoda, 400) : 16;
+  waktuRoda = t;
+  const d = posTarget - posRoda;
+  posRoda = Math.abs(d) < 0.002 ? posTarget : posRoda + d * (1 - Math.exp(-dt / 95));   // berbasis waktu
+  if (posRoda === posTarget) waktuRoda = 0;
+  tataRoda();
+  if (posRoda !== posTarget) rafRoda = requestAnimationFrame(animRoda);
+}
+function arahkanRoda(p, langsung) {
+  posTarget = p;
+  if (langsung || gerakDikurangi || !efekHidup) { posRoda = p; tataRoda(); return; }
+  if (!rafRoda) rafRoda = requestAnimationFrame(animRoda);
+}
+addEventListener('resize', () => tataRoda());
 
-// ════════════════════════════════════════════════════════════════════
-// 4. DOK NAVIGASI BAWAH (HP tegak)
-// ════════════════════════════════════════════════════════════════════
-const dok = document.createElement('nav');
-dok.id = 'd3-dok';
-dok.setAttribute('aria-label', 'Menu cepat');
-URUTAN_TAB.forEach((tab) => {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'd3-dok-item';
-  b.dataset.d3tab = tab;            // sengaja BUKAN data-tab agar tidak bentrok dengan querySelector halaman
-  b.innerHTML = `<span class="d3-dok-ikon"><i class="${ikonDari(tab)}"></i></span>
-    <span class="d3-dok-label">${LABEL[tab]}</span><span class="d3-dok-badge"></span>`;
-  b.addEventListener('click', () => keTab(tab));
-  dok.appendChild(b);
+// Tarik / ketuk
+let tarik = null;
+panggung.addEventListener('pointerdown', (e) => {
+  if (e.button > 0) return;
+  tarik = { id: e.pointerId, x: e.clientX, p: posRoda, geser: false, kartu: e.target.closest('.d3-rk'), jejak: [[performance.now(), e.clientX]] };
 });
-document.body.appendChild(dok);
+panggung.addEventListener('pointermove', (e) => {
+  if (!tarik || e.pointerId !== tarik.id) return;
+  const dx = e.clientX - tarik.x;
+  if (!tarik.geser) {
+    if (Math.abs(dx) < 8) return;
+    tarik.geser = true;
+    try { panggung.setPointerCapture(e.pointerId); } catch (_) {}
+    roda.classList.add('ditarik');
+    cancelAnimationFrame(rafRoda); rafRoda = 0; waktuRoda = 0;
+  }
+  posRoda = posTarget = batas(tarik.p - dx / spasiRoda(), -0.45, N - 0.55);
+  tataRoda();
+  tarik.jejak.push([performance.now(), e.clientX]);
+  if (tarik.jejak.length > 6) tarik.jejak.shift();
+});
+function lepasRoda(e, batal) {
+  if (!tarik || (e && e.pointerId !== tarik.id)) return;
+  const t = tarik; tarik = null;
+  roda.classList.remove('ditarik');
+  if (batal) { arahkanRoda(idxTab(tabAktif)); return; }
+  if (!t.geser) { if (t.kartu) pilihKartu(t.kartu.dataset.ke); return; }
+  const [t0, x0] = t.jejak[0], [t1, x1] = t.jejak[t.jejak.length - 1];
+  const laju = (x1 - x0) / Math.max(16, t1 - t0);              // px/ms
+  const i = Math.round(batas(posRoda - (laju * 140) / spasiRoda(), 0, N - 1));
+  if (URUTAN_TAB[i] !== tabAktif) keTab(URUTAN_TAB[i]); else arahkanRoda(i);
+}
+panggung.addEventListener('pointerup', (e) => lepasRoda(e, false));
+panggung.addEventListener('pointercancel', (e) => lepasRoda(e, true));
+kartuRoda.forEach((k) => k.addEventListener('click', (e) => { if (e.detail === 0) pilihKartu(k.dataset.ke); }));   // papan ketik
+function pilihKartu(tab) {
+  if (tab === tabAktif) { window.scrollTo({ top: 0, behavior: gerakDikurangi ? 'auto' : 'smooth' }); arahkanRoda(idxTab(tab)); }
+  else keTab(tab);
+}
+// Roda mouse / touchpad di atas roda → pindah satu menu per gerakan
+let akumRoda = 0, jedaRoda = 0;
+roda.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (performance.now() < jedaRoda) return;
+  akumRoda += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  if (Math.abs(akumRoda) > 40) { geser(akumRoda > 0 ? 1 : -1); akumRoda = 0; jedaRoda = performance.now() + 260; }
+}, { passive: false });
 
-// Lencana jumlah → dok & ikhtisar
+// Lencana jumlah → roda
 const PETA_BADGE = { inbox: '#sidebar-badge', reminders: '#reminder-badge' };
 function nilaiBadge(tab) {
   const asli = $(PETA_BADGE[tab] || '#tidak-ada');
@@ -159,7 +268,7 @@ function nilaiBadge(tab) {
 }
 function salinBadge() {
   for (const tab of Object.keys(PETA_BADGE)) {
-    const kopi = $(`.d3-dok-item[data-d3tab="${tab}"] .d3-dok-badge`, dok);
+    const kopi = $(`.d3-rk[data-ke="${tab}"] .d3-rk-badge`, roda);
     const v = nilaiBadge(tab);
     kopi.textContent = v;
     kopi.style.display = v ? 'flex' : 'none';
@@ -186,11 +295,11 @@ function segarkanJudul(animasi) {
   $('.d3-judul-teks', judul).textContent = judulDari(tabAktif);
   const i = URUTAN_TAB.indexOf(tabAktif);
   $('.d3-no', hud).textContent = String(i + 1).padStart(2, '0');
-  $$('.d3-titik button', hud).forEach((b) => b.classList.toggle('aktif', b.dataset.ke === tabAktif));
   $('.d3-panah[data-arah="-1"]', hud).disabled = i <= 0;
   $('.d3-panah[data-arah="1"]', hud).disabled = i >= URUTAN_TAB.length - 1;
   if (animasi && efekHidup && !gerakDikurangi) { judul.classList.remove('ganti'); void judul.offsetWidth; judul.classList.add('ganti'); }
-  $$('.d3-dok-item', dok).forEach((b) => b.classList.toggle('active', b.dataset.d3tab === tabAktif));
+  kartuRoda.forEach((k) => { k.classList.toggle('aktif', k.dataset.ke === tabAktif); k.setAttribute('aria-current', k.dataset.ke === tabAktif ? 'page' : 'false'); });
+  arahkanRoda(i);
 }
 
 function bersihkanTransisi(el) {
@@ -234,7 +343,6 @@ window.switchTab = function (tabId, el) {
     baru._d3t = setTimeout(() => baru.classList.remove('d3-masuk'), 800);
   }
   segarkanJudul(true);
-  requestAnimationFrame(geserPeluncur);
   dasar = null;                                   // pusatkan ulang gyro di slide baru
   return hasil;
 };
@@ -258,7 +366,6 @@ function adaModal() {
 }
 addEventListener('keydown', (e) => {
   if (!efekHidup || e.altKey || e.ctrlKey || e.metaKey) return;
-  if (ikhtisar.classList.contains('buka')) { if (e.key === 'Escape') tutupIkhtisar(); return; }
   if (main.offsetParent === null) return;
   const t = e.target;
   if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
@@ -282,7 +389,7 @@ function bisaGulirMendatar(el) {
 let seret = null;
 main.addEventListener('touchstart', (e) => {
   seret = null;
-  if (!efekHidup || gerakDikurangi || e.touches.length !== 1 || ikhtisar.classList.contains('buka')) return;
+  if (!efekHidup || gerakDikurangi || e.touches.length !== 1) return;
   const t = e.target;
   if (t.closest('input, textarea, select, [contenteditable], #d3-hud') || bisaGulirMendatar(t)) return;
   const p = e.touches[0];
@@ -405,7 +512,7 @@ if (mouse && !gerakDikurangi) {
   const lepas = () => { if (kartuAktif) { kartuAktif.classList.remove('d3-miring'); kartuAktif = null; } };
   document.addEventListener('pointermove', (e) => {
     if (!efekHidup) return lepas();
-    const k = e.target.closest && e.target.closest('.stat-card, .mini-tile, .d3-ik-kartu');
+    const k = e.target.closest && e.target.closest('.stat-card, .mini-tile');
     if (k !== kartuAktif) lepas();
     if (!k) return;
     const r = k.getBoundingClientRect();
@@ -421,88 +528,7 @@ if (mouse && !gerakDikurangi) {
 }
 
 // ════════════════════════════════════════════════════════════════════
-// 8. IKHTISAR "SEMUA MENU" — carousel kartu 3D
-// ════════════════════════════════════════════════════════════════════
-const ikhtisar = document.createElement('div');
-ikhtisar.id = 'd3-ikhtisar';
-ikhtisar.setAttribute('role', 'dialog');
-ikhtisar.setAttribute('aria-label', 'Semua menu');
-ikhtisar.innerHTML = `
-  <div class="d3-ik-kepala"><div><b>Semua menu</b><span>Geser untuk melihat, ketuk kartu untuk membuka</span></div>
-    <button type="button" class="d3-ik-tutup" aria-label="Tutup"><i class="fas fa-times"></i></button></div>
-  <div class="d3-ik-rel">${URUTAN_TAB.map((t, i) => `
-    <button type="button" class="d3-ik-kartu" data-ke="${t}">
-      <span class="d3-ik-no">${String(i + 1).padStart(2, '0')}</span>
-      <span class="d3-ik-ikon"><i class="${ikonDari(t)}"></i></span>
-      <span class="d3-ik-nama">${judulDari(t)}</span>
-      <span class="d3-ik-ket">${KET[t]}</span>
-      <span class="d3-ik-angka"></span>
-    </button>`).join('')}</div>`;
-document.body.appendChild(ikhtisar);
-const rel = $('.d3-ik-rel', ikhtisar);
-$('.d3-ik-tutup', ikhtisar).addEventListener('click', () => tutupIkhtisar());
-ikhtisar.addEventListener('click', (e) => { if (e.target === ikhtisar || e.target === rel) tutupIkhtisar(); });
-$$('.d3-ik-kartu', ikhtisar).forEach((k) => k.addEventListener('click', () => {
-  tutupIkhtisar(); keTab(k.dataset.ke);
-}));
-
-function angkaIkhtisar(t) {
-  const teks = (sel) => ($(sel)?.textContent || '0').trim();
-  switch (t) {
-    case 'dashboard': return `${teks('#stat-today-pax')} tamu hari ini`;
-    case 'inbox': return `${teks('#stat-pending')} menunggu`;
-    case 'reminders': { const v = nilaiBadge('reminders'); return v ? `${v} perlu dikirim` : 'Semua beres'; }
-    case 'calendar': return `${teks('#stat-month-total')} reservasi bulan ini`;
-    default: return '';
-  }
-}
-function putarRel() {
-  const r = rel.getBoundingClientRect(), tengah = r.left + r.width / 2;
-  let terdekat = null, jarak = 1e9;
-  const kartu = $$('.d3-ik-kartu', rel);
-  kartu.forEach((k) => {
-    const b = k.getBoundingClientRect();
-    const d = (b.left + b.width / 2 - tengah) / b.width;   // jarak dari tengah, satuan lebar kartu
-    const dd = batas(d, -2.5, 2.5);
-    k.style.setProperty('--putar', `translateZ(${(-Math.abs(dd) * 140).toFixed(1)}px) rotateY(${batas(-dd * 40, -62, 62).toFixed(2)}deg)`);
-    k.style.opacity = (1 - Math.min(Math.abs(dd), 2.5) * 0.24).toFixed(3);
-    k.style.zIndex = String(100 - Math.round(Math.abs(dd) * 10));
-    if (Math.abs(d) < jarak) { jarak = Math.abs(d); terdekat = k; }
-  });
-  kartu.forEach((k) => k.classList.toggle('tengah', k === terdekat));
-}
-let rafRel = 0;
-rel.addEventListener('scroll', () => { if (!rafRel) rafRel = requestAnimationFrame(() => { rafRel = 0; putarRel(); }); }, { passive: true });
-rel.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { rel.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
-
-function bukaIkhtisar() {
-  $$('.d3-ik-kartu', rel).forEach((k) => {
-    $('.d3-ik-angka', k).textContent = angkaIkhtisar(k.dataset.ke);
-    k.classList.toggle('sekarang', k.dataset.ke === tabAktif);
-  });
-  ikhtisar.classList.add('buka');
-  document.body.classList.add('d3-ikhtisar-buka');
-  const aktif = $(`.d3-ik-kartu[data-ke="${tabAktif}"]`, rel);
-  requestAnimationFrame(() => {
-    rel.scrollLeft = aktif.offsetLeft - (rel.clientWidth - aktif.offsetWidth) / 2;
-    putarRel();
-    aktif.focus({ preventScroll: true });
-  });
-}
-function tutupIkhtisar() {
-  ikhtisar.classList.remove('buka');
-  document.body.classList.remove('d3-ikhtisar-buka');
-}
-ikhtisar.addEventListener('keydown', (e) => {
-  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-  const kartu = $$('.d3-ik-kartu', rel), i = kartu.findIndex((k) => k.classList.contains('tengah'));
-  const n = kartu[batas(i + (e.key === 'ArrowRight' ? 1 : -1), 0, kartu.length - 1)];
-  n.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); n.focus({ preventScroll: true });
-  e.preventDefault(); e.stopPropagation();
-});
-
-// ════════════════════════════════════════════════════════════════════
-// 9. INFO HUD: salam, jam, angka ringkas
+// 8. INFO HUD: salam, jam, angka ringkas
 // ════════════════════════════════════════════════════════════════════
 function segarkanInfo() {
   const now = new Date();
@@ -527,20 +553,19 @@ setInterval(segarkanInfo, 15000);
 });
 
 // ════════════════════════════════════════════════════════════════════
-// 10. SAKLAR EFEK
+// 9. SAKLAR EFEK
 // ════════════════════════════════════════════════════════════════════
 function terapkanEfek(hidup, simpan) {
   efekHidup = hidup;
   if (simpan) localStorage.setItem(KUNCI_EFEK, hidup ? '1' : '0');
   document.body.classList.toggle('d3-hidup', hidup);
   document.body.classList.toggle('d3-mati', !hidup);
-  document.body.classList.toggle('d3-ada-dok', hidup);
   saklar.setAttribute('aria-checked', String(hidup));
-  if (!hidup) { nolkanGerak(); tutupIkhtisar(); }
-  requestAnimationFrame(geserPeluncur);
+  if (!hidup) nolkanGerak();
+  else arahkanRoda(idxTab(tabAktif), true);
 }
 
 terapkanEfek(efekHidup, false);
 aturGyro(gyroHidup, false);
 segarkanJudul(false);
-requestAnimationFrame(geserPeluncur);
+arahkanRoda(idxTab(tabAktif), true);
