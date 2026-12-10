@@ -4,7 +4,7 @@
 //  • HP: geser kiri/kanan untuk pindah slide (panel ikut jari), gyro memiringkan
 //    kartu, HUD & latar (paralaks). Desktop: kursor menggantikan gyro, panah ← →.
 //  • Ikhtisar "Semua menu": carousel kartu 3D dengan angka langsung.
-//  • Latar ruang: lantai grid perspektif + cahaya melayang (CSS murni, tanpa WebGL).
+//  • Latar cerah menenangkan: mentari bernapas, awan, ombak sawah, serbuk melayang (CSS murni).
 // Logika data tidak disentuh: switchTab asli hanya dibungkus. Semua efek bisa
 // dimatikan lewat tombol "Efek 3D" (tersimpan per perangkat).
 // ════════════════════════════════════════════════════════════════════
@@ -53,12 +53,14 @@ function buatRuang(id) {
   r.className = 'd3-ruang';
   if (id) r.id = id;
   r.setAttribute('aria-hidden', 'true');
+  const butir = Array.from({ length: 14 }, (_, i) =>
+    `<i style="--x:${(i * 37 + 11) % 100}%;--d:${16 + (i * 7) % 14}s;--t:-${(i * 5.3) % 20}s;--s:${4 + (i * 3) % 6}px"></i>`).join('');
   r.innerHTML = `
+    <div class="d3-mentari"></div>
     <div class="d3-cahaya d3-c1"></div><div class="d3-cahaya d3-c2"></div><div class="d3-cahaya d3-c3"></div>
-    <div class="d3-lantai"><div class="d3-grid"></div></div>
-    <div class="d3-kubus-wadah d3-k1"><div class="d3-kubus">${'<i></i>'.repeat(6)}</div></div>
-    <div class="d3-kubus-wadah d3-k2"><div class="d3-kubus">${'<i></i>'.repeat(6)}</div></div>
-    <div class="d3-cincin"></div>`;
+    <div class="d3-awan d3-a1"></div><div class="d3-awan d3-a2"></div><div class="d3-awan d3-a3"></div>
+    <div class="d3-butir">${butir}</div>
+    <div class="d3-sawah"><div class="d3-ombak d3-o1"></div><div class="d3-ombak d3-o2"></div><div class="d3-ombak d3-o3"></div></div>`;
   return r;
 }
 document.body.insertBefore(buatRuang('d3-ruang'), document.body.firstChild);
