@@ -131,26 +131,8 @@ saklar.addEventListener('click', () => terapkanEfek(!efekHidup, true));
 //    berdiri di atas pematang sawah (kerbau & petani membajak di belakangnya).
 //    Ketuk kartu = buka. Geser kiri/kanan = putar roda, lepas = buka kartu depan.
 // ════════════════════════════════════════════════════════════════════
-const KERBAU = `<svg viewBox="0 0 170 72" class="d3-bajak-svg">
-  <g class="d3-petani">
-    <path class="d3-kaki-p k1" d="M30 46 L26 66"/><path class="d3-kaki-p k2" d="M31 46 L36 66"/>
-    <path d="M32 30 L30 47"/><path d="M32 33 L44 41"/>
-    <circle cx="33" cy="25" r="4.2" class="isi"/>
-    <path d="M20 23 L33 14 L46 23 Z" class="isi caping"/>
-  </g>
-  <path class="d3-tali" d="M44 41 L50 58 M46 50 L83 38"/>
-  <path class="d3-mata-bajak" d="M47 56 L56 64"/>
-  <g class="d3-kerbau">
-    <path class="d3-kaki-k k1" d="M84 44 L83 66"/><path class="d3-kaki-k k2" d="M93 46 L94 66"/>
-    <path class="d3-kaki-k k3" d="M114 46 L113 66"/><path class="d3-kaki-k k4" d="M123 44 L125 66"/>
-    <g class="d3-badan">
-      <path class="isi" d="M80 36 C80 25 96 22 108 23 C121 24 131 27 132 37 C133 47 121 50 106 50 C92 50 80 47 80 36 Z"/>
-      <path class="isi" d="M128 31 C134 28 141 31 143 37 C145 43 144 48 139 49 C134 50 130 45 129 40 Z"/>
-      <path class="tanduk" d="M134 30 C128 21 120 20 116 24"/>
-      <path d="M80 34 C75 38 75 46 77 51"/>
-    </g>
-  </g>
-</svg>`;
+// Kerbau & petani membajak: sprite 4 frame (ilustrasi Gemini, latar dibuang), menghadap kanan.
+const KERBAU = `<div class="d3-bajak-sprite"><img src="assets/dasbor3d/kerbau-jalan.png?v=1" alt="" draggable="false" decoding="async"></div>`;
 
 const roda = document.createElement('nav');
 roda.id = 'd3-roda';

@@ -391,21 +391,11 @@ body.d3-hidup.d3-modal-buka #d3-roda { opacity: 0; visibility: hidden; }
 @keyframes d3Padi { 0%, 100% { transform: skewX(0deg); } 50% { transform: skewX(-7deg); } }
 
 /* Kerbau & petani membajak (bolak-balik pelan) */
-.d3-bajak { position: absolute; left: 0; bottom: 34%; width: 150px; will-change: transform; animation: d3Bajak 150s linear infinite; }
+.d3-bajak { position: absolute; left: 0; bottom: 34%; width: 150px; pointer-events: none; will-change: transform; animation: d3Bajak 150s linear infinite; }
 .d3-bajak-balik { animation: d3Balik 150s step-end infinite; }
-.d3-bajak-svg { width: 100%; display: block; overflow: visible; }
-.d3-bajak-svg path, .d3-bajak-svg circle { fill: none; stroke: #3b8a72; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
-.d3-bajak-svg .isi { fill: #3b8a72; stroke-width: 1.5; }
-.d3-bajak-svg .caping { fill: #c9a85a; stroke: #b08f45; }
-.d3-bajak-svg .tanduk { stroke: #2f6f5c; stroke-width: 3.2; }
-.d3-bajak-svg .d3-tali { stroke: #6a8f7c; stroke-width: 1.6; }
-.d3-bajak-svg .d3-mata-bajak { stroke: #6a6a5a; stroke-width: 2.6; }
-.d3-kaki-k, .d3-kaki-p { transform-box: fill-box; transform-origin: 50% 0; animation: d3Langkah 1.4s ease-in-out infinite alternate; }
-.d3-kaki-k.k2, .d3-kaki-k.k3, .d3-kaki-p.k2 { animation-delay: -1.4s; }
-.d3-badan, .d3-petani { animation: d3Angguk 1.4s ease-in-out infinite; }
-.d3-petani { animation-delay: -.5s; }
-@keyframes d3Langkah { from { rotate: -11deg; } to { rotate: 11deg; } }
-@keyframes d3Angguk { 0%, 100% { translate: 0 0; } 50% { translate: 0 -1.2px; } }
+.d3-bajak-sprite { width: 100%; aspect-ratio: 246 / 140; overflow: hidden; filter: drop-shadow(0 4px 3px rgba(40,90,70,.18)); }
+.d3-bajak-sprite img { display: block; width: 400%; height: 100%; will-change: transform; animation: d3Sprite 1.15s steps(4) infinite; user-select: none; }
+@keyframes d3Sprite { from { transform: translateX(0); } to { transform: translateX(-100%); } }
 @keyframes d3Bajak { 0% { transform: translateX(-170px); } 50% { transform: translateX(calc(100vw + 20px)); } 100% { transform: translateX(-170px); } }
 @keyframes d3Balik { 0% { transform: none; } 50% { transform: scaleX(-1); } }
 
@@ -463,7 +453,7 @@ body.d3-hidup.d3-modal-buka #d3-roda { opacity: 0; visibility: hidden; }
   .d3-roda-panggung { height: 118px; }
   .d3-rk { --lebar: 104px; height: 86px; }
   .d3-rk-nama { font-size: .72rem; }
-  .d3-bajak { width: 130px; bottom: calc(112px + env(safe-area-inset-bottom)); }
+  .d3-bajak { width: 150px; bottom: calc(108px + env(safe-area-inset-bottom)); }
 }
 
 /* ── HP & LAYAR PENDEK ─────────────────────────────────────────── */
@@ -486,7 +476,7 @@ body.d3-hidup.d3-modal-buka #d3-roda { opacity: 0; visibility: hidden; }
   body.d3-hidup #d3-roda { height: calc(158px + env(safe-area-inset-bottom)); }
   body.d3-hidup .main-content { padding-bottom: calc(176px + env(safe-area-inset-bottom)); }
   .d3-pm-tanah { height: 84%; }
-  .d3-bajak { width: 92px; bottom: calc(98px + env(safe-area-inset-bottom)); }   /* pematang di atas kartu */
+  .d3-bajak { width: 104px; bottom: calc(96px + env(safe-area-inset-bottom)); }   /* pematang di atas kartu */
 }
 @media (max-width: 480px) {
   .d3-alat span { display: none; }
@@ -499,7 +489,7 @@ body.d3-hidup .d3-saklar { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .d3-mentari, .d3-cahaya, .d3-awan, .d3-butir i, .d3-ombak, .d3-pindai, .d3-chip.panas,
   .d3-burung, .d3-burung svg, .d3-sayap, .d3-hembus, .d3-daun i, .d3-daun b, .d3-pm-tanah, .d3-pm-depan, .d3-padi,
-  .d3-bajak, .d3-bajak-balik, .d3-kaki-k, .d3-kaki-p, .d3-badan, .d3-petani,
+  .d3-bajak, .d3-bajak-balik, .d3-bajak-sprite img,
   .d3-judul.ganti .d3-judul-ikon, .d3-judul.ganti .d3-judul-teks,
   body.d3-hidup #login-overlay .login-box,
   body.d3-hidup .section.d3-masuk, body.d3-hidup .section.d3-masuk > * { animation: none !important; }
