@@ -989,29 +989,58 @@ let myChartPax = null;
 let activeFilter = 'all';
 let expiredCache = [];   // permintaan berstatus kedaluwarsa (sisa fitur lama): tidak di kotak masuk, bisa dipulihkan lewat tab Kedaluwarsa
 
-// ─── Chat-status (localStorage) ───
+// ─── Chat-status ───
+// Disimpan di DATABASE (field chattedAt/chattedBy di dokumen reservation_requests) supaya tidak hilang saat refresh dan
+// sama di semua HP/laptop (dulu hanya localStorage browser -> "Sudah Chat" ter-reset, laporan 2026-12-11).
+// localStorage tetap dipakai sebagai cadangan sesaat (sebelum tulis ke server selesai) dan untuk memindahkan tanda lama.
 const CHAT_KEY = 'ds_chatted_v2';
 
 function _loadChatted() {
   try { return JSON.parse(localStorage.getItem(CHAT_KEY) || '{}'); }
   catch { return {}; }
 }
-function isChatted(id)   { return !!_loadChatted()[id]; }
+function _saveChatted(d) { try { localStorage.setItem(CHAT_KEY, JSON.stringify(d)); } catch (e) { /* penyimpanan browser penuh/diblokir */ } }
+const _chatSynced = new Set(); // permintaan yang tanda chatnya sudah dikirim ke server di sesi ini
+const _reqById = id => requestsCache.find(r => r.id === id);
+const _msOf = v => (v && typeof v.toMillis === 'function') ? v.toMillis() : (typeof v === 'number' ? v : null);
+function isChatted(id) { const r = _reqById(id); return !!(r && r.chattedAt) || !!_loadChatted()[id]; }
+function chattedAt(id) { const r = _reqById(id); return (r && _msOf(r.chattedAt)) || _loadChatted()[id] || null; }
 function markChatted(id) {
-  const d = _loadChatted(); d[id] = Date.now();
-  localStorage.setItem(CHAT_KEY, JSON.stringify(d));
+  const d = _loadChatted(); d[id] = Date.now(); _saveChatted(d);
+  _chatSynced.add(id);
+  const u = auth.currentUser;
+  db.collection('reservation_requests').doc(id)
+    .update({ chattedAt: firebase.firestore.FieldValue.serverTimestamp(), chattedBy: (u && u.email) || '' })
+    .catch(err => console.warn('simpan status chat gagal:', err && err.message));
 }
 function unmarkChatted(id) {
-  const d = _loadChatted(); delete d[id];
-  localStorage.setItem(CHAT_KEY, JSON.stringify(d));
+  const d = _loadChatted(); delete d[id]; _saveChatted(d);
+  _chatSynced.delete(id);
+  const r = _reqById(id);
+  if (r && r.chattedAt) {   // dokumen yang sudah disetujui (dihapus dari permintaan) tidak perlu diubah
+    db.collection('reservation_requests').doc(id)
+      .update({ chattedAt: firebase.firestore.FieldValue.delete(), chattedBy: firebase.firestore.FieldValue.delete() })
+      .catch(err => console.warn('hapus status chat gagal:', err && err.message));
+  }
 }
-function chattedAt(id) { return _loadChatted()[id] || null; }
+// Dipanggil tiap data permintaan masuk: buang tanda lokal untuk permintaan yang sudah tidak ada, dan pindahkan tanda
+// lokal lama ke database (sekali) supaya ikut tersimpan di server.
 function pruneChat() {
   const d = _loadChatted();
-  const valid = new Set(requestsCache.map(r => r.id));
   let dirty = false;
-  Object.keys(d).forEach(k => { if (!valid.has(k)) { delete d[k]; dirty = true; } });
-  if (dirty) localStorage.setItem(CHAT_KEY, JSON.stringify(d));
+  Object.keys(d).forEach(k => {
+    const r = _reqById(k);
+    if (!r) { delete d[k]; dirty = true; return; }
+    if (r.chattedAt) { delete d[k]; dirty = true; return; }   // sudah tersimpan di server
+    if (!_chatSynced.has(k)) {
+      _chatSynced.add(k);
+      const u = auth.currentUser;
+      db.collection('reservation_requests').doc(k)
+        .update({ chattedAt: firebase.firestore.Timestamp.fromMillis(Number(d[k]) || Date.now()), chattedBy: (u && u.email) || '' })
+        .catch(err => console.warn('pindah status chat gagal:', err && err.message));
+    }
+  });
+  if (dirty) _saveChatted(d);
 }
 
 // ─── Helpers ───
@@ -1513,6 +1542,7 @@ async function simpanApprove(id, r, menus, form) {
   data.tambahan = r.note || r.catatan || r.pesan || r.tambahan || '';
   delete data.note; delete data.catatan; delete data.pesan;
   delete data.expiresAt; // batas waktu hanya untuk permintaan menunggu
+  delete data.chattedAt; delete data.chattedBy; // status chat hanya untuk kotak masuk
   const newRef = await db.collection('reservations').add(data);
   await db.collection('reservation_requests').doc(id).delete();
   unmarkChatted(id);
